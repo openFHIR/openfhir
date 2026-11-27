@@ -43,7 +43,9 @@ Prerequisites:
 
 - `develop` is green and `## Unreleased` in `CHANGELOG.md` is complete —
   its content becomes the GitHub Release notes verbatim.
-- The `RELEASE_TOKEN` repository secret exists (see below).
+- The `RELEASE_APP_CLIENT_ID` repository variable and `RELEASE_APP_PRIVATE_KEY`
+  repository secret exist, and the `openfhir-release-bot` GitHub App is installed 
+  on this repository (see below).
 
 Steps:
 
@@ -212,12 +214,23 @@ prefer rolling forward with a patch release.
 
 | Item | Where | Notes |
 |---|---|---|
-| `RELEASE_TOKEN` | Actions secret | Fine-grained PAT (or GitHub App token) with **Contents: read/write** on this repo. Required because pushes made with the default `GITHUB_TOKEN` do not trigger other workflows — the docker/publish workflows would never fire on the release tag. Needs bypass rights if `main` is protected. |
+| `RELEASE_APP_CLIENT_ID` | Actions variable | Client ID of the `openfhir-release-bot` GitHub App, installed on this repository with **Contents** and **Pull requests** read/write. It starts with `Iv`. Find it on the app's settings page under **General → Client ID**. Each release job mints a short-lived token from it with `actions/create-github-app-token`. |
+| `RELEASE_APP_PRIVATE_KEY` | Actions secret | The app's private key (the full `.pem` contents). Keep the key in a password manager; rotate it by generating a new key, updating the secret and deleting the old key on the app's page. |
 | `DOCKER_USERNAME` / `DOCKER_PASSWORD` | Actions secrets | Already in place for `docker.yml`. |
 | `no-changelog` label | Repo labels | Lets a PR skip the changelog check. |
-| `release/*` branch protection | Settings → Branches | Same rules as `develop`, not `main`: `main` is locked, which would stop fix PRs from merging. Admins aren't enforced, so `RELEASE_TOKEN` (an admin's token, as for `main` and `develop`) can push the unsigned release commit directly. |
+| `release/*` branch protection | Settings → Branches | Same rules as `develop`, not `main`: `main` is locked, which would stop fix PRs from merging. Admins aren't enforced, so the release app can push the unsigned release commit directly. |
 | Private vulnerability reporting | Settings → Code security | Enabled, so reporters can use *Report a vulnerability* (SECURITY.md). |
 | Merge commits allowed | Settings → General → Pull Requests | Forward-merge PRs must be merged with a merge commit. |
+
+The app token is needed because pushes made with the default `GITHUB_TOKEN`
+do not trigger other workflows — the docker/publish workflows would never
+fire on the release tag. The app must be on the branch-protection bypass
+list for `main`, `develop` and `release/*` wherever those rules restrict pushes.
+
+To create the app: GitHub → organization **Settings → Developer settings → GitHub Apps → New GitHub App**,
+name `openfhir-release-bot`, webhook inactive, repository permissions **Contents** and **Pull requests**
+read/write, installable only on this account. Then generate a private key, install the app on `openfhir`
+only, and add the variable and secret above.
 
 ## Changelog conventions
 

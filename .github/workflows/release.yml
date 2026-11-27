@@ -42,14 +42,23 @@ jobs:
       NEXT_VERSION: ${{ inputs.next_snapshot_version }}
 
     steps:
+      # App token, not GITHUB_TOKEN: pushes made with GITHUB_TOKEN do not trigger
+      # other workflows, so docker.yml/publish.yml would never fire on the tag
+      - name: Mint release app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: openfhir
+
       - name: Checkout main
         uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
-          # PAT, not GITHUB_TOKEN: pushes made with GITHUB_TOKEN do not trigger
-          # other workflows, so docker.yml/publish.yml would never fire on the tag
-          token: ${{ secrets.RELEASE_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Validate inputs
         run: |
@@ -190,7 +199,7 @@ jobs:
       - name: Create GitHub Release
         if: ${{ !inputs.dry_run }}
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           if gh release view "$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $RELEASE_VERSION already exists — skipping (re-run)"
