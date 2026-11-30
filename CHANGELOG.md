@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (`apt`: remote code execution via hard-link reuse on download retries) and the `libpcre2-8-0` CVEs. On `linux/amd64`
   it also fixes the `libc6` CVEs; the upstream `linux/arm64` image does not carry that update yet
 
+## [3.0.8] - 2026-11-30
+### Security
+- Jackson moved from 2.19.4 to 2.18.12, fixing CVE-2026-54512 and CVE-2026-54513 (polymorphic typing bypass to code
+  execution) and the denial-of-service CVE-2026-68494, CVE-2026-68497, CVE-2026-89407, CVE-2026-89425, CVE-2026-91776
+  and CVE-2026-91777. The 2.19 line has no fixed release, and 2.20+ is incompatible with Archie. A project that builds on
+  the engine's artifacts and manages Jackson itself (any Spring Boot project) sets `jackson-bom.version` to 2.18.12
+
 ## [3.0.7] - 2026-11-30
 ### Security
 - `plexus-utils`, bundled through the database migration library, upgraded from 3.2.0 to 3.6.4, fixing CVE-2025-67030
