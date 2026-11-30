@@ -125,6 +125,8 @@
         <json-schema-validator.version>2.2.14</json-schema-validator.version>
         <junit.version>4.13.2</junit.version>
         <mongock.version>5.5.1</mongock.version>
+        <!-- above what mongock brings in (through maven-artifact): 3.2.0 has CVE-2025-67030 -->
+        <plexus-utils.version>3.6.4</plexus-utils.version>
     </properties>
 
     <modules>
@@ -147,6 +149,11 @@
                 <groupId>io.mongock</groupId>
                 <artifactId>mongodb-springdata-v4-driver</artifactId>
                 <version>${mongock.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.codehaus.plexus</groupId>
+                <artifactId>plexus-utils</artifactId>
+                <version>${plexus-utils.version}</version>
             </dependency>
 
 

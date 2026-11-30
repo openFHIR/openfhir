@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (`apt`: remote code execution via hard-link reuse on download retries) and the `libpcre2-8-0` CVEs. On `linux/amd64`
   it also fixes the `libc6` CVEs; the upstream `linux/arm64` image does not carry that update yet
 
+## [3.0.7] - 2026-11-30
+### Security
+- `plexus-utils`, bundled through the database migration library, upgraded from 3.2.0 to 3.6.4, fixing CVE-2025-67030
+  (directory traversal when extracting an archive). The engine never used the affected code. A project that builds on
+  the engine's artifacts gets 3.6.4 too
+
 ## [3.0.6] - 2026-11-27
 ### Security
 - the PostgreSQL JDBC driver (42.7.11, CVE-2026-54291) is no longer bundled. The engine never used it: it stores its

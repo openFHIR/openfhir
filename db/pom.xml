@@ -24,6 +24,13 @@
             <groupId>io.mongock</groupId>
             <artifactId>mongodb-springdata-v4-driver</artifactId>
         </dependency>
+        <!-- nothing here uses it: declared so that projects building on these artifacts get the managed
+             version, not the older one mongock brings in -->
+        <dependency>
+            <groupId>org.codehaus.plexus</groupId>
+            <artifactId>plexus-utils</artifactId>
+            <scope>runtime</scope>
+        </dependency>
 
         <dependency>
             <groupId>org.flywaydb</groupId>
