@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ---
 
 ## Unreleased
+
+## [3.0.8] - 2026-11-30
 ### Security
 - Jackson moved from 2.19.4 to 2.18.12, fixing CVE-2026-54512 and CVE-2026-54513 (polymorphic typing bypass to code
   execution) and the denial-of-service CVE-2026-68494, CVE-2026-68497, CVE-2026-89407, CVE-2026-89425, CVE-2026-91776
