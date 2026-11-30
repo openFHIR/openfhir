@@ -26,16 +26,18 @@ steps are required for either workflow.
 4. **Gates** — `mvn clean verify` plus the newman smoke collection
    (`tests/e2e/1_openFHIR_Test.postman_collection.json`) against a fresh
    mongo:7. Nothing is pushed until these pass.
-5. Commits `Release X.Y.Z`, tags `X.Y.Z`, pushes `main` + tag. The tag push
-   triggers:
+5. Commits `Release X.Y.Z`, has GitHub sign the new commits
+   ([Signed commits](#signed-commits)), tags `X.Y.Z`, pushes `main` + tag. The
+   tag push triggers:
    - `publish.yml` → deploys `X.Y.Z` to GitHub Packages
    - `docker.yml` → publishes `openfhir/openfhir:X.Y.Z` with SBOM and
      provenance attestations, and moves `:X.Y` and `:latest` (each only if this
      is the newest release of its line / overall, see `scripts/release-rank.sh`)
 6. Creates the GitHub Release with the changelog section as notes and the
    CycloneDX SBOM (`target/bom.json`) attached.
-7. Bumps `develop`: merges `main` back, sets the next snapshot version, pushes
-   (this re-triggers `publish.yml` to deploy the new SNAPSHOT — intended).
+7. Bumps `develop`: merges `main` back, sets the next snapshot version, signs
+   the commit and pushes (this re-triggers `publish.yml` to deploy the new
+   SNAPSHOT — intended).
 
 ## Cutting a release
 
@@ -134,13 +136,14 @@ months after a major, the last line of the previous major: security fixes only).
    2. fails if anything under `*/migrations/*` changed since that tag;
    3. rolls the changelog, sets the version, and runs the same gates as
       `release.yml` (`mvn clean verify`, newman smoke collection);
-   4. commits `Release X.Y.Z` and tags it, then gates on the **forward-merge**
-      into develop (`scripts/forward-merge.sh --check`): it must go through
-      without a human, unless `allow_manual_forward_merge`. A dry run therefore
-      fails on a forward-merge that would need resolving by hand;
-   5. pushes the branch and the tag
-      (→ `publish.yml`, `docker.yml`). If this is the newest release overall,
-      it also fast-forwards `main` to it;
+   4. commits `Release X.Y.Z`, then gates on the **forward-merge** into develop
+      (`scripts/forward-merge.sh --check`): it must go through without a human,
+      unless `allow_manual_forward_merge`. A dry run therefore fails on a
+      forward-merge that would need resolving by hand;
+   5. has GitHub sign the release commit ([Signed commits](#signed-commits)),
+      tags it and pushes the branch and the tag (→ `publish.yml`,
+      `docker.yml`). If this is the newest release overall, it also
+      fast-forwards `main` to it;
    6. creates the GitHub Release with the notes and `bom.json` (not marked as
       *latest* when an older line is patched);
    7. in its own `forward-merge` job, opens the **forward-merge PR**
@@ -148,16 +151,18 @@ months after a major, the last line of the previous major: security fixes only).
       [scripts/forward-merge.sh](scripts/forward-merge.sh): a merge of the release
       branch (never a cherry-pick) that keeps develop's versions, with the
       patch's changelog section inserted above develop's newest release. Version
-      lines never conflict, so a pom only conflicts on a real conflict.
+      lines never conflict, so a pom only conflicts on a real conflict. Its
+      commits are signed too.
 3. **Merge the forward-merge PR with a merge commit** (not squash, not rebase).
    Until it is merged, `release.yml` refuses to run: `main` must be an
    ancestor of `develop`.
 
-   If the `forward-merge` job failed on conflicts (after
-   `allow_manual_forward_merge`, or because develop changed since the gate),
-   the release itself is complete. Make the
-   merge on a develop checkout; the script resolves what it can, leaves the
-   rest in progress in a new worktree and prints how to finish:
+   If the `forward-merge` job failed, on conflicts (after
+   `allow_manual_forward_merge`, or because develop changed since the gate) or
+   on signing, the release itself is complete. Make the merge on a develop
+   checkout, with commit signing set up (`develop` requires signed commits); the
+   script resolves what it can, leaves any conflicts in progress in a new
+   worktree and prints how to finish:
 
    ```bash
    git fetch origin
@@ -174,6 +179,21 @@ months after a major, the last line of the previous major: security fixes only).
 A finding of [security-scan.yml](.github/workflows/security-scan.yml) (weekly
 Trivy scan of the supported images) on a supported line is fixed the same way,
 even when the only change is a dependency or base-image bump.
+
+## Signed commits
+
+`develop` and `release/*` require signed commits, and the workflows hold no
+signing key. Before they push,
+[scripts/sign-commits.sh](scripts/sign-commits.sh) has GitHub create their new
+commits again, as the release app. GitHub signs those: they show as *Verified*,
+with the app as their author. This changes the commit IDs, so the release tag is
+made afterward.
+
+Signing uploads the commits to a temporary ref, so a dry run skips it, and a dry
+run therefore doesn't rehearse it. If signing fails before the release is pushed,
+nothing is released. It can also fail afterward, in the `forward-merge` job
+(make the merge by hand, step 3 above) or in the develop bump of `release.yml`
+(bump develop by hand, through a PR with signed commits).
 
 ## Failure model
 
@@ -218,7 +238,7 @@ prefer rolling forward with a patch release.
 | `RELEASE_APP_PRIVATE_KEY` | Actions secret | The app's private key (the full `.pem` contents). Keep the key in a password manager; rotate it by generating a new key, updating the secret and deleting the old key on the app's page. |
 | `DOCKER_USERNAME` / `DOCKER_PASSWORD` | Actions secrets | Already in place for `docker.yml`. |
 | `no-changelog` label | Repo labels | Lets a PR skip the changelog check. |
-| `release/*` branch protection | Settings → Branches | Same rules as `develop`, not `main`: `main` is locked, which would stop fix PRs from merging. Admins aren't enforced, so the release app can push the unsigned release commit directly. |
+| `release/*` branch protection | Settings → Branches | Same rules as `develop`, not `main`: `main` is locked, which would stop fix PRs from merging. Admins aren't enforced. The release app pushes the release commit directly. |
 | Private vulnerability reporting | Settings → Code security | Enabled, so reporters can use *Report a vulnerability* (SECURITY.md). |
 | Merge commits allowed | Settings → General → Pull Requests | Forward-merge PRs must be merged with a merge commit. |
 

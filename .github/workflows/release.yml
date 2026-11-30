@@ -186,9 +186,17 @@ jobs:
 
       # ---- gates passed: publish ----
 
-      - name: Commit and tag release
+      - name: Commit, sign and tag release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           git commit -am "Release $RELEASE_VERSION"
+          # signs the merge into main and the release commit. Signing replaces
+          # them, so it comes before the tag; it uploads them, so a dry run skips it.
+          if [ "$DRY_RUN" != "true" ]; then
+            scripts/sign-commits.sh
+          fi
           git tag -a "$RELEASE_VERSION" -m "openFHIR $RELEASE_VERSION"
 
       - name: Push main and tag
@@ -214,12 +222,15 @@ jobs:
 
       - name: Bump develop to next snapshot
         if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           git checkout develop
           # brings the release commit and rolled changelog back; keeps histories converged
           git merge --no-edit main
           mvn -B versions:set -DnewVersion="$NEXT_VERSION" -DgenerateBackupPoms=false
           git commit -am "Start $NEXT_VERSION"
+          scripts/sign-commits.sh
           git push origin develop
 
       - name: Dry run summary

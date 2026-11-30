@@ -194,10 +194,8 @@ jobs:
 
       # ---- gates passed: publish ----
 
-      - name: Commit and tag release
-        run: |
-          git commit -am "Release $RELEASE_VERSION"
-          git tag -a "$RELEASE_VERSION" -m "openFHIR $RELEASE_VERSION"
+      - name: Commit release
+        run: git commit -am "Release $RELEASE_VERSION"
 
       - name: Forward-merge gate
         # the forward-merge into develop (forward-merge job) must go through without
@@ -220,6 +218,21 @@ jobs:
           elif [ "$RC" -ne 0 ]; then
             exit "$RC"
           fi
+
+      - name: Sign and tag release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          # develop only takes the forward-merge PR when this commit is signed.
+          # Signing replaces the commit, so it comes before the tag; it uploads
+          # the commit, so a dry run skips it.
+          if [ "$DRY_RUN" != "true" ]; then
+            # develop's copy: the release branch may predate the script
+            git show origin/develop:scripts/sign-commits.sh > "$RUNNER_TEMP/sign-commits.sh"
+            bash "$RUNNER_TEMP/sign-commits.sh"
+          fi
+          git tag -a "$RELEASE_VERSION" -m "openFHIR $RELEASE_VERSION"
 
       - name: Push release branch and tag
         if: ${{ !inputs.dry_run }}
@@ -329,6 +342,13 @@ jobs:
             exit 1
           elif [ "$RC" -ne 0 ]; then
             exit "$RC"
+          fi
+          # develop requires signed commits
+          if ! (cd "$RUNNER_TEMP/forward-merge" && "$GITHUB_WORKSPACE/scripts/sign-commits.sh"); then
+            echo "::error::The release is complete; signing its forward-merge failed. Make it by hand, signing with your own key, on a develop checkout:"
+            echo "  git fetch origin && scripts/forward-merge.sh origin/$RELEASE_BRANCH $RELEASE_VERSION"
+            echo "then follow what it prints."
+            exit 1
           fi
           git -C "$RUNNER_TEMP/forward-merge" push origin "$FM_BRANCH"
           gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head "$FM_BRANCH" \

@@ -1,12 +1,13 @@
 name: Release Tooling
 
-# Tests of the release scripts (scripts/test-forward-merge.sh), on PRs that change
-# them. The same file is in openfhir and openfhir-enterprise.
+# Tests of the release scripts (scripts/test-*.sh), on PRs that change them. The
+# same file is in openfhir and openfhir-enterprise.
 
 on:
   pull_request:
     paths:
       - 'scripts/**'
+      - '.github/workflows/release.yml'
       - '.github/workflows/patch-release.yml'
       - '.github/workflows/forward-merge-check.yml'
       - '.github/workflows/release-tooling.yml'
@@ -32,3 +33,6 @@ jobs:
 
       - name: Test scripts/forward-merge.sh
         run: scripts/test-forward-merge.sh
+
+      - name: Test scripts/sign-commits.sh
+        run: scripts/test-sign-commits.sh
