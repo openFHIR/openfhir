@@ -51,14 +51,23 @@ jobs:
       RELEASE_VERSION: ${{ inputs.release_version }}
 
     steps:
+      # App token, not GITHUB_TOKEN: pushes made with GITHUB_TOKEN do not trigger
+      # other workflows, so docker.yml/publish.yml would never fire on the tag
+      - name: Mint release app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: openfhir
+
       - name: Checkout release branch
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.release_branch }}
           fetch-depth: 0
-          # PAT, not GITHUB_TOKEN: pushes made with GITHUB_TOKEN do not trigger
-          # other workflows, so docker.yml/publish.yml would never fire on the tag
-          token: ${{ secrets.RELEASE_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Validate inputs
         run: |
@@ -241,7 +250,7 @@ jobs:
       - name: Create GitHub Release
         if: ${{ !inputs.dry_run }}
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           if gh release view "$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $RELEASE_VERSION already exists — skipping (re-run)"
@@ -277,12 +286,21 @@ jobs:
       RELEASE_VERSION: ${{ inputs.release_version }}
 
     steps:
+      - name: Mint release app token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: openfhir
+
       - name: Checkout develop
         uses: actions/checkout@v7
         with:
           ref: develop
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -298,7 +316,7 @@ jobs:
 
       - name: Forward-merge into develop
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           FM_BRANCH="forward-merge/$RELEASE_VERSION"
           RC=0
