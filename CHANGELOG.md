@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ---
 
 ## Unreleased
+### Security
+- `plexus-utils`, bundled through the database migration library, upgraded from 3.2.0 to 3.6.4, fixing CVE-2025-67030
+  (directory traversal when extracting an archive). The engine never used the affected code. A project that builds on
+  the engine's artifacts gets 3.6.4 too
 
 ## [3.0.6] - 2026-11-27
 ### Security
