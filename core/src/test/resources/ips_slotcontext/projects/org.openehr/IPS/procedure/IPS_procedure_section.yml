@@ -1,0 +1,90 @@
+grammar: FHIRConnect/v1.0.0
+type: extension
+metadata:
+  name: IPS_procedure_section
+  version: 0.0.1-alpha
+spec:
+  system: FHIR
+  version: R4
+  extends: SECTION.adhoc.v1
+
+# IPS "History of Procedures" section. Loaded only by IPS_procedure.context (scope: sub), so it applies
+# to this section alone. emptyReason is inherited from SECTION.adhoc.v1.
+mappings:
+  - name: "title"
+    extension: "add"
+    with:
+      fhir: "$fhirRoot"
+      openehr: "$archetype"
+    manual:
+      - name: "manualTitle"
+        fhir:
+          - path: "title"
+            value: "History of Procedures"
+
+  - name: "code"
+    extension: "add"
+    with:
+      fhir: "code.coding"
+      openehr: "$archetype"
+    manual:
+      - name: "manualSystem"
+        fhir:
+          - path: "system"
+            value: "http://loinc.org"
+      - name: "manualCode"
+        fhir:
+          - path: "code"
+            value: "47519-4"
+      - name: "manualDisplay"
+        fhir:
+          - path: "display"
+            value: "History of Procedures Document"
+
+  - name: "entry"
+    extension: "add"
+    with:
+      fhir: "entry"
+      openehr: "$reference/items[openEHR-EHR-ACTION.procedure.v1]"
+    reference:
+      resourceType: "Procedure"
+      mappings:
+        - name: "procedure"
+          with:
+            fhir: "$fhirRoot"
+            openehr: "$archetype/items[openEHR-EHR-ACTION.procedure.v1]"
+          slotArchetype: "ACTION.procedure.v1"
+
+  # "IPS - History of Procedures" fixes the absence statement to this one string, and FHIR has no element for it.
+  # Added after the inherited emptyReason, so it overwrites the emptyReason.text that EVALUATION.absence.v2 writes there.
+  - name: "emptyReasonAbsenceStatement"
+    extension: "add"
+    unidirectional: "fhir->openehr"
+    with:
+      fhir: "emptyReason"
+      openehr: "$archetype/items[openEHR-EHR-EVALUATION.absence.v2]/data[at0001]/items[at0002]"
+      type: "NONE"
+    fhirCondition:
+      targetRoot: "$resource"
+      targetAttribute: "emptyReason.coding.code"
+      operator: "not of"
+      criteria: "nilknown"
+    followedBy:
+      mappings:
+        - name: "absenceStatement"
+          with:
+            fhir: "$fhirRoot"
+            openehr: "$openehrRoot"
+          manual:
+            - name: "manualAbsenceStatement"
+              openehr:
+                - path: "$openehrRoot"
+                  value: "No information about past history of procedures"
+
+  - name: "narrativeText"
+    extension: "add"
+    with:
+      fhir: "text"
+      openehr: "$archetype"
+    mappingCode: "generateNarrative(entry, procedures)"
+    unidirectional: "openehr->fhir"

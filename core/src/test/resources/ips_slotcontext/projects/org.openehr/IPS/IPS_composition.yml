@@ -102,3 +102,15 @@ mappings:
       targetAttribute: "code.coding.code"
       operator: "one of"
       criteria: "46264-8"
+
+  - name: "sectionProcedures"
+    extension: "add"
+    with:
+      fhir: "$resource.section"
+      openehr: "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='IPS History of Procedures']"
+    slotContext: "IPS_procedure.context"
+    fhirCondition:
+      targetRoot: "$resource.section"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "47519-4"

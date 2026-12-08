@@ -1,0 +1,269 @@
+grammar: FHIRConnect/v1.0.0
+type: extension
+metadata:
+  name: IPS_procedure
+  version: 0.0.1-alpha
+spec:
+  system: FHIR
+  version: R4
+  extends: ACTION.procedure.v1
+
+# IPS-specific behaviour of ACTION.procedure.v1, checked against "IPS - History of Procedures.opt".
+# Taken from the EPS procedure mapping of the Nordic hackathon (ConceptMap-free version), keeping only what
+# the vanilla model does not cover and the IPS template has a node for.
+#
+# Status: the template pins each careflow step to one current_state. The vanilla model writes 530 (suspended)
+# for on-hold; the template's "On hold" step (at0038) requires 527 (postponed), so ISMTransitionFhirToOpenEhr
+# is overwritten. careflowStep writes the template's step next to it. openEHR -> FHIR keeps reading the vanilla
+# current_state.
+#
+# Performed and performer: this section is a sub-context, so $composition is the IPS composition. Its context times,
+# participations and provider are the document's, not the procedure's, and one IPS holds many procedures.
+# - performed is overwritten to use the ACTION's own time. To openEHR, a dateTime and a Period's end go to time through
+#   the vanilla actionPerformed and actionTimeFromPerformedEnd; a Period's start goes to Start datetime (at0073), and to
+#   time when there is no end. Back to FHIR, performed is the dateTime of time; at0073 is not read back.
+# - performer is read from the ACTION's other_participations, openEHR -> FHIR only. It is not written to openEHR: the
+#   engine writes nothing for $archetype/other_participations, and the flat unmarshaller rejects an ACTION provider
+#   that has only an id. Writing it to the IPS composition instead would give the whole document the performer of
+#   one procedure. provider is overwritten only so that it no longer writes the composition's provider; the engine
+#   does not read an ACTION provider back.
+# composer (from Procedure.recorder) stays on the composition, as it does for the other IPS sections.
+#
+# Dropped from the EPS mapping:
+# - code, category, bodySite, note: already in the vanilla model.
+# - statusReason (at0014), outcome (at0048), complication (at0006), performedDateTime (at0060 End datetime),
+#   usedReference / usedCode / focalDevice (CLUSTER.device.v1): not in the IPS template.
+# The vanilla category (at0067) and comment (at0005) are not in the IPS template either.
+mappings:
+  - name: "ISMTransitionFhirToOpenEhr"
+    extension: "overwrite"
+    unidirectional: "fhir->openehr"
+    with:
+      fhir: "$resource"
+      openehr: "$archetype/ism_transition/current_state"
+      type: "NONE"
+    manual:
+      - name: "preparation"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "openehr"
+          - path: "defining_code/code_string"
+            value: "526"
+          - path: "value"
+            value: "Planned"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "preparation"
+
+      - name: "in-progress"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "openehr"
+          - path: "defining_code/code_string"
+            value: "245"
+          - path: "value"
+            value: "Active"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "in-progress"
+
+      - name: "not-done"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "openehr"
+          - path: "defining_code/code_string"
+            value: "528"
+          - path: "value"
+            value: "Cancelled"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "not-done"
+
+      - name: "on-hold" # 527, not the vanilla 530: the template's "On hold" step requires postponed
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "openehr"
+          - path: "defining_code/code_string"
+            value: "527"
+          - path: "value"
+            value: "Postponed"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "on-hold"
+
+      - name: "completed"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "openehr"
+          - path: "defining_code/code_string"
+            value: "532"
+          - path: "value"
+            value: "Completed"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "completed"
+
+      - name: "stopped"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "openehr"
+          - path: "defining_code/code_string"
+            value: "531"
+          - path: "value"
+            value: "Aborted"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "stopped"
+
+  # The template's careflow steps. Its at0007 "Procedure request sent" has no FHIR status of its own:
+  # preparation maps to at0004. entered-in-error and unknown have no step, as in the vanilla model.
+  - name: "careflowStep"
+    extension: "add"
+    unidirectional: "fhir->openehr"
+    with:
+      fhir: "$resource"
+      openehr: "$archetype/ism_transition/careflow_step"
+      type: "NONE"
+    manual:
+      - name: "preparation"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "local"
+          - path: "defining_code/code_string"
+            value: "at0004"
+          - path: "value"
+            value: "Preparation"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "preparation"
+
+      - name: "in-progress"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "local"
+          - path: "defining_code/code_string"
+            value: "at0068"
+          - path: "value"
+            value: "In progress"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "in-progress"
+
+      - name: "not-done"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "local"
+          - path: "defining_code/code_string"
+            value: "at0039"
+          - path: "value"
+            value: "Not done"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "not-done"
+
+      - name: "on-hold"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "local"
+          - path: "defining_code/code_string"
+            value: "at0038"
+          - path: "value"
+            value: "On hold"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "on-hold"
+
+      - name: "completed"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "local"
+          - path: "defining_code/code_string"
+            value: "at0043"
+          - path: "value"
+            value: "Completed"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "completed"
+
+      - name: "stopped"
+        openehr:
+          - path: "defining_code/terminology_id"
+            value: "local"
+          - path: "defining_code/code_string"
+            value: "at0041"
+          - path: "value"
+            value: "Stopped"
+        fhirCondition:
+          targetRoot: "$resource"
+          targetAttribute: "status"
+          operator: "one of"
+          criteria: "stopped"
+
+  # start also goes to time, which the RM requires; the vanilla actionTimeFromPerformedEnd runs later and overwrites it
+  # with the end when there is one.
+  - name: "effectivePeriodContext" # vanilla: Period <-> the composition's context start/end time
+    extension: "overwrite"
+    unidirectional: "fhir->openehr"
+    with:
+      fhir: "$resource.performed.as(Period)"
+      openehr: "$archetype"
+      type: "NONE"
+    followedBy:
+      mappings:
+        - name: "startDatetime"
+          with:
+            fhir: "start"
+            openehr: "description[at0001]/items[at0073]"
+        - name: "timeFromStart"
+          with:
+            fhir: "start"
+            openehr: "time"
+
+  - name: "contextStart" # vanilla: DateTime <-> the composition's context start time
+    extension: "overwrite"
+    unidirectional: "openehr->fhir"
+    with:
+      fhir: "$resource.performed.as(DateTime)"
+      openehr: "$archetype/time"
+
+  - name: "participations" # vanilla: performer <-> the composition's context participations
+    extension: "overwrite"
+    unidirectional: "openehr->fhir"
+    with:
+      fhir: "$resource.performer.actor"
+      openehr: "$archetype/other_participations"
+
+  - name: "provider" # vanilla: performer <-> the composition's provider
+    extension: "overwrite"
+    unidirectional: "openehr->fhir"
+    with:
+      fhir: "$resource.performer.actor"
+      openehr: "$archetype/provider"
+
+  - name: "indication"
+    extension: "add"
+    with:
+      fhir: "$resource.reasonCode"
+      openehr: "$archetype/description[at0001]/items[at0070]"
