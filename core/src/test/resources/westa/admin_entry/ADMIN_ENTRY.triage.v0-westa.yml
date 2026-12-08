@@ -1,0 +1,180 @@
+grammar: FHIRConnect/v1.0.0
+type: model
+metadata:
+  name: "ADMIN_ENTRY.triage.v0-westa"
+  version: 0.0.1-alpha
+spec:
+  system: FHIR
+  version: R4
+  openEhrConfig:
+    archetype: "openEHR-EHR-ADMIN_ENTRY.triage.v0"
+  fhirConfig:
+    # Base Observation, not the profile URL; the profile is declared by
+    # the metaProfile manual below.
+    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation
+
+preprocessor:
+  fhirConditions:
+    # Only the triage Observation; the Bundle also carries NEWS2 and the
+    # warning-symptom screenings.
+    - targetRoot: "$resource"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "425705009"
+
+mappings:
+
+  - name: "metaProfile"
+    with:
+      fhir: "$resource.meta"
+      openehr: "$archetype"
+    manual:
+      - name: "profileUrl"
+        fhir:
+          - path: "profile"
+            value: "https://vadi2.github.io/west-a-triage-ig/StructureDefinition/west-a-triage-observation"
+
+  - name: "status"
+    with:
+      fhir: "$resource"
+      openehr: "$archetype"
+    manual:
+      - name: "finalStatus"
+        fhir:
+          - path: "status"
+            value: "final"
+
+  - name: "category"
+    with:
+      fhir: "$resource.category.coding"
+      openehr: "$archetype"
+    manual:
+      # Profile slice category:survey.
+      - name: "surveyCategory"
+        fhir:
+          - path: "code"
+            value: "survey"
+          - path: "system"
+            value: "http://terminology.hl7.org/CodeSystem/observation-category"
+          - path: "display"
+            value: "Survey"
+
+  - name: "code"
+    with:
+      fhir: "$resource.code.coding"
+      openehr: "$archetype"
+    manual:
+      # Observation.code pattern-fixed to SNOMED 425705009 'triagering'.
+      - name: "triageCode"
+        fhir:
+          - path: "code"
+            value: "425705009"
+          - path: "system"
+            value: "http://snomed.info/sct"
+          - path: "version"
+            value: "http://snomed.info/sct/45991000052106"
+
+  # ---------------------------------------------------------------------------
+  # WEST severity level -> value[x] as CodeableConcept, bound (required) to
+  # west-a-triage-priority-vs.
+  #
+  # at0002 is a DV_TEXT whose template value list is English (Red/Orange/Yellow/
+  # Green); the IG code system is numeric with Swedish displays (1=Rod ... 4=Gron).
+  # A ConceptMap cannot do this: FhirInstancePopulator.populateStringType sends a
+  # DV_TEXT into a CodeableConcept as .text only and never consults the
+  # translator (it only runs for a source that already carries a Coding), so the
+  # translation would be silently dropped. Hence one paired manual per value:
+  # the fhir side writes the coded value forward, the openehr side restores the
+  # template's English text on the return leg. See README decision T1.
+  # ---------------------------------------------------------------------------
+  - name: "severityLevel"
+    with:
+      # Rooted on value.text, not on the CodeableConcept: at0002 is a plain
+      # DV_TEXT, and an inbound CodeableConcept makes the engine write |code /
+      # |value / |terminology pipes that a DV_TEXT has no room for, which the SDK
+      # unmarshaller then rejects. The text carries the template's own wording
+      # ('Red'), so this is also the value the return leg has to restore; the
+      # coded priority the IG requires is written by the manuals below.
+      fhir: "$resource.value.as(CodeableConcept).text"
+      openehr: "$archetype/data[at0001]/items[at0002]"
+
+  # The coded priority the IG's required binding needs. A sibling of the text
+  # mapping rather than a child of it, because its FHIR home is the
+  # CodeableConcept's 'coding', not a child of 'text'.
+  - name: "severityLevelCoding"
+    with:
+      fhir: "$resource.value.as(CodeableConcept).coding"
+      openehr: "$archetype/data[at0001]/items[at0002]"
+    manual:
+          - name: "redPriority"
+            openehrCondition:
+              targetRoot: "$openehrRoot"
+              targetAttribute: "value"
+              operator: "one of"
+              criteria: "Red"
+            fhir:
+              - path: "code"
+                value: "1"
+              - path: "system"
+                value: "https://vadi2.github.io/west-a-triage-ig/CodeSystem/west-a-triage-priority-cs"
+              - path: "display"
+                value: "Röd"
+            fhirCondition:
+              targetRoot: "$resource.value.as(CodeableConcept).coding"
+              targetAttribute: "code"
+              operator: "one of"
+              criteria: "1"
+          - name: "orangePriority"
+            openehrCondition:
+              targetRoot: "$openehrRoot"
+              targetAttribute: "value"
+              operator: "one of"
+              criteria: "Orange"
+            fhir:
+              - path: "code"
+                value: "2"
+              - path: "system"
+                value: "https://vadi2.github.io/west-a-triage-ig/CodeSystem/west-a-triage-priority-cs"
+              - path: "display"
+                value: "Orange"
+            fhirCondition:
+              targetRoot: "$resource.value.as(CodeableConcept).coding"
+              targetAttribute: "code"
+              operator: "one of"
+              criteria: "2"
+          - name: "yellowPriority"
+            openehrCondition:
+              targetRoot: "$openehrRoot"
+              targetAttribute: "value"
+              operator: "one of"
+              criteria: "Yellow"
+            fhir:
+              - path: "code"
+                value: "3"
+              - path: "system"
+                value: "https://vadi2.github.io/west-a-triage-ig/CodeSystem/west-a-triage-priority-cs"
+              - path: "display"
+                value: "Gul"
+            fhirCondition:
+              targetRoot: "$resource.value.as(CodeableConcept).coding"
+              targetAttribute: "code"
+              operator: "one of"
+              criteria: "3"
+          - name: "greenPriority"
+            openehrCondition:
+              targetRoot: "$openehrRoot"
+              targetAttribute: "value"
+              operator: "one of"
+              criteria: "Green"
+            fhir:
+              - path: "code"
+                value: "4"
+              - path: "system"
+                value: "https://vadi2.github.io/west-a-triage-ig/CodeSystem/west-a-triage-priority-cs"
+              - path: "display"
+                value: "Grön"
+            fhirCondition:
+              targetRoot: "$resource.value.as(CodeableConcept).coding"
+              targetAttribute: "code"
+              operator: "one of"
+              criteria: "4"

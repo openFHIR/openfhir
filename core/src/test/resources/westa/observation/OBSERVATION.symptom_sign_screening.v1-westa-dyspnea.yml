@@ -1,0 +1,506 @@
+grammar: FHIRConnect/v1.0.0
+type: model
+metadata:
+  name: "OBSERVATION.symptom_sign_screening.v1-westa-dyspnea"
+  version: 0.0.1-alpha
+spec:
+  system: FHIR
+  version: R4
+  openEhrConfig:
+    archetype: "openEHR-EHR-OBSERVATION.symptom_sign_screening.v1"
+  fhirConfig:
+    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation
+
+preprocessor:
+  fhirConditions:
+    # The screening Observation carries the local screening code; NEWS2 and
+    # triage carry their SNOMED codes and must not reach this mapper.
+    - targetRoot: "$resource"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "dyspnoea-screening"
+
+mappings:
+
+  # The IG does not model coded warning symptoms ("not modelled yet"), so this
+  # resource declares a PROJECT profile url, not an IG one, and is excluded from
+  # IG validation. README gap W1 proposes it as an IG addition.
+  - name: "metaProfile"
+    with:
+      fhir: "$resource.meta"
+      openehr: "$archetype"
+    manual:
+      - name: "profileUrl"
+        fhir:
+          - path: "profile"
+            value: "http://openfhir.com/westa/fhir/StructureDefinition/west-a-warning-symptom-screening"
+
+  - name: "status"
+    with:
+      fhir: "$resource"
+      openehr: "$archetype"
+    manual:
+      - name: "finalStatus"
+        fhir:
+          - path: "status"
+            value: "final"
+
+  - name: "category"
+    with:
+      fhir: "$resource.category.coding"
+      openehr: "$archetype"
+    manual:
+      - name: "examCategory"
+        fhir:
+          - path: "code"
+            value: "exam"
+          - path: "system"
+            value: "http://terminology.hl7.org/CodeSystem/observation-category"
+          - path: "display"
+            value: "Exam"
+
+  - name: "code"
+    with:
+      fhir: "$resource.code.coding"
+      openehr: "$archetype"
+    manual:
+      # The template names this OBSERVATION 'Dyspnea'; one screening panel per
+      # event, with the individual symptoms as components.
+      - name: "dyspnoeaScreeningCode"
+        fhir:
+          - path: "code"
+            value: "dyspnoea-screening"
+          - path: "system"
+            value: "http://openfhir.com/westa/fhir/CodeSystem/west-a-warning-symptom"
+          - path: "display"
+            value: "Dyspnea warning symptom screening"
+
+  - name: "time"
+    with:
+      fhir: "$resource.effective.as(DateTime)"
+      openehr: "$archetype/data[at0001]/events[at0002]/time"
+
+  # 'Pulmonary oedema'
+  - name: "pulmonaryOedemaParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0022 and name/value='Pulmonary oedema']"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "pulmonary-oedema"
+    openehrCondition:
+      # 'Presence?' is 0..1; without the guard an absent answer emits a component
+      # with a code and no value.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0022 and name/value='Pulmonary oedema']"
+      targetAttribute: "items[at0005]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "pulmonaryOedemaValue"
+          with:
+            # at0023 Yes / at0024 No, translated to the SNOMED qualifier values so
+            # the output carries a resolvable system rather than the literal
+            # 'local' the flat |terminology holds.
+            fhir: "value.as(CodeableConcept).coding"
+            openehr: "items[at0005]"
+          # One paired manual per answer: the fhir side writes the SNOMED code
+          # forward, the openehr side restores the at-code and its text.
+          followedBy:
+            mappings:
+              - name: "pulmonaryOedemaCoding"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "yes"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0023"
+                    fhir:
+                      - path: "code"
+                        value: "373066001"
+                      - path: "system"
+                        value: "http://snomed.info/sct"
+                      - path: "display"
+                        value: "Yes"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "373066001"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0023"
+                      - path: "value"
+                        value: "Yes"
+                  - name: "no"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0024"
+                    fhir:
+                      - path: "code"
+                        value: "373067005"
+                      - path: "system"
+                        value: "http://snomed.info/sct"
+                      - path: "display"
+                        value: "No"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "373067005"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0024"
+                      - path: "value"
+                        value: "No"
+        - name: "pulmonaryOedemaName"
+          with:
+            # at0004 is the CLUSTER's mandatory (1..1) symptom-name DV_TEXT, which
+            # the template fixes to the symptom it names. 'Presence?' is 0..1, so
+            # this is what rebuilds the CLUSTER - and with it the event - on the
+            # return leg when there is no answer; without it such an event comes
+            # back empty and the OPT rejects it ("Observation contains no results").
+            fhir: "code.text"
+            openehr: "items[at0004]"
+        - name: "pulmonaryOedemaCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            - name: "pulmonaryOedemaCodeManual"
+              fhir:
+                - path: "code"
+                  value: "pulmonary-oedema"
+                - path: "system"
+                  value: "http://openfhir.com/westa/fhir/CodeSystem/west-a-warning-symptom"
+                - path: "display"
+                  value: "Pulmonary oedema"
+  # 'Severe with ST elevation or new bundle branch block'
+  - name: "stElevationParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0022 and name/value='Severe with ST elevation or new bundle branch block']"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "st-elevation"
+    openehrCondition:
+      # 'Presence?' is 0..1; without the guard an absent answer emits a component
+      # with a code and no value.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0022 and name/value='Severe with ST elevation or new bundle branch block']"
+      targetAttribute: "items[at0005]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "stElevationValue"
+          with:
+            # at0023 Yes / at0024 No, translated to the SNOMED qualifier values so
+            # the output carries a resolvable system rather than the literal
+            # 'local' the flat |terminology holds.
+            fhir: "value.as(CodeableConcept).coding"
+            openehr: "items[at0005]"
+          # One paired manual per answer: the fhir side writes the SNOMED code
+          # forward, the openehr side restores the at-code and its text.
+          followedBy:
+            mappings:
+              - name: "stElevationCoding"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "yes"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0023"
+                    fhir:
+                      - path: "code"
+                        value: "373066001"
+                      - path: "system"
+                        value: "http://snomed.info/sct"
+                      - path: "display"
+                        value: "Yes"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "373066001"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0023"
+                      - path: "value"
+                        value: "Yes"
+                  - name: "no"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0024"
+                    fhir:
+                      - path: "code"
+                        value: "373067005"
+                      - path: "system"
+                        value: "http://snomed.info/sct"
+                      - path: "display"
+                        value: "No"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "373067005"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0024"
+                      - path: "value"
+                        value: "No"
+        - name: "stElevationName"
+          with:
+            # at0004 is the CLUSTER's mandatory (1..1) symptom-name DV_TEXT, which
+            # the template fixes to the symptom it names. 'Presence?' is 0..1, so
+            # this is what rebuilds the CLUSTER - and with it the event - on the
+            # return leg when there is no answer; without it such an event comes
+            # back empty and the OPT rejects it ("Observation contains no results").
+            fhir: "code.text"
+            openehr: "items[at0004]"
+        - name: "stElevationCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            - name: "stElevationCodeManual"
+              fhir:
+                - path: "code"
+                  value: "st-elevation"
+                - path: "system"
+                  value: "http://openfhir.com/westa/fhir/CodeSystem/west-a-warning-symptom"
+                - path: "display"
+                  value: "Severe with ST elevation or new bundle branch block"
+  # 'Acutely difficult, visibly labored breathing, cyanosis or exhausted patient'
+  - name: "acuteDyspnoeaParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0022 and name/value='Acutely difficult, visibly labored breathing, cyanosis or exhausted patient']"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "acute-dyspnoea"
+    openehrCondition:
+      # 'Presence?' is 0..1; without the guard an absent answer emits a component
+      # with a code and no value.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0022 and name/value='Acutely difficult, visibly labored breathing, cyanosis or exhausted patient']"
+      targetAttribute: "items[at0005]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "acuteDyspnoeaValue"
+          with:
+            # at0023 Yes / at0024 No, translated to the SNOMED qualifier values so
+            # the output carries a resolvable system rather than the literal
+            # 'local' the flat |terminology holds.
+            fhir: "value.as(CodeableConcept).coding"
+            openehr: "items[at0005]"
+          # One paired manual per answer: the fhir side writes the SNOMED code
+          # forward, the openehr side restores the at-code and its text.
+          followedBy:
+            mappings:
+              - name: "acuteDyspnoeaCoding"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "yes"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0023"
+                    fhir:
+                      - path: "code"
+                        value: "373066001"
+                      - path: "system"
+                        value: "http://snomed.info/sct"
+                      - path: "display"
+                        value: "Yes"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "373066001"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0023"
+                      - path: "value"
+                        value: "Yes"
+                  - name: "no"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0024"
+                    fhir:
+                      - path: "code"
+                        value: "373067005"
+                      - path: "system"
+                        value: "http://snomed.info/sct"
+                      - path: "display"
+                        value: "No"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "373067005"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0024"
+                      - path: "value"
+                        value: "No"
+        - name: "acuteDyspnoeaName"
+          with:
+            # at0004 is the CLUSTER's mandatory (1..1) symptom-name DV_TEXT, which
+            # the template fixes to the symptom it names. 'Presence?' is 0..1, so
+            # this is what rebuilds the CLUSTER - and with it the event - on the
+            # return leg when there is no answer; without it such an event comes
+            # back empty and the OPT rejects it ("Observation contains no results").
+            fhir: "code.text"
+            openehr: "items[at0004]"
+        - name: "acuteDyspnoeaCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            - name: "acuteDyspnoeaCodeManual"
+              fhir:
+                - path: "code"
+                  value: "acute-dyspnoea"
+                - path: "system"
+                  value: "http://openfhir.com/westa/fhir/CodeSystem/west-a-warning-symptom"
+                - path: "display"
+                  value: "Acutely difficult, visibly labored breathing, cyanosis or exhausted patient"
+  # 'Newly debuted with ECG changes'
+  - name: "newEcgChangesParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0022 and name/value='Newly debuted with ECG changes']"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "new-ecg-changes"
+    openehrCondition:
+      # 'Presence?' is 0..1; without the guard an absent answer emits a component
+      # with a code and no value.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0022 and name/value='Newly debuted with ECG changes']"
+      targetAttribute: "items[at0005]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "newEcgChangesValue"
+          with:
+            # at0023 Yes / at0024 No, translated to the SNOMED qualifier values so
+            # the output carries a resolvable system rather than the literal
+            # 'local' the flat |terminology holds.
+            fhir: "value.as(CodeableConcept).coding"
+            openehr: "items[at0005]"
+          # One paired manual per answer: the fhir side writes the SNOMED code
+          # forward, the openehr side restores the at-code and its text.
+          followedBy:
+            mappings:
+              - name: "newEcgChangesCoding"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "yes"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0023"
+                    fhir:
+                      - path: "code"
+                        value: "373066001"
+                      - path: "system"
+                        value: "http://snomed.info/sct"
+                      - path: "display"
+                        value: "Yes"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "373066001"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0023"
+                      - path: "value"
+                        value: "Yes"
+                  - name: "no"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0024"
+                    fhir:
+                      - path: "code"
+                        value: "373067005"
+                      - path: "system"
+                        value: "http://snomed.info/sct"
+                      - path: "display"
+                        value: "No"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "373067005"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0024"
+                      - path: "value"
+                        value: "No"
+        - name: "newEcgChangesName"
+          with:
+            # at0004 is the CLUSTER's mandatory (1..1) symptom-name DV_TEXT, which
+            # the template fixes to the symptom it names. 'Presence?' is 0..1, so
+            # this is what rebuilds the CLUSTER - and with it the event - on the
+            # return leg when there is no answer; without it such an event comes
+            # back empty and the OPT rejects it ("Observation contains no results").
+            fhir: "code.text"
+            openehr: "items[at0004]"
+        - name: "newEcgChangesCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            - name: "newEcgChangesCodeManual"
+              fhir:
+                - path: "code"
+                  value: "new-ecg-changes"
+                - path: "system"
+                  value: "http://openfhir.com/westa/fhir/CodeSystem/west-a-warning-symptom"
+                - path: "display"
+                  value: "Newly debuted with ECG changes"

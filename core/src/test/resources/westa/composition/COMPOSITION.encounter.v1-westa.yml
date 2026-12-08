@@ -1,0 +1,117 @@
+grammar: FHIRConnect/v1.0.0
+type: model
+metadata:
+  name: "COMPOSITION.encounter.v1-westa"
+  version: 0.0.1-alpha
+spec:
+  system: FHIR
+  version: R4
+  openEhrConfig:
+    archetype: "openEHR-EHR-COMPOSITION.encounter.v1"
+  fhirConfig:
+    # Bundle, not a profile URL: the engine derives the Java class from the last
+    # URL segment, so a profile URL yields a null resource and an empty Bundle.
+    # Profiles are declared per resource via a metaProfile manual in each model
+    # mapper.
+    structureDefinition: http://hl7.org/fhir/StructureDefinition/Bundle
+
+mappings:
+
+  # ---------------------------------------------------------------------------
+  # NEWS2 — one Observation per point event, profiled west-a-news2-observation.
+  # Discriminated on meta.profile rather than code.coding.code: the triage
+  # Observation would also match a SNOMED code condition only by its own code,
+  # and the profile URL is the discriminator the IG itself makes unique.
+  # ---------------------------------------------------------------------------
+  - name: "news2Parent"
+    with:
+      fhir: "$resource.entry"
+      openehr: "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='NEWS2']/items[openEHR-EHR-OBSERVATION.news2.v1]/data[at0001]/events[at0002]"
+    fhirCondition:
+      targetRoot: "$resource.entry"
+      targetAttribute: "resource.meta.profile"
+      operator: "one of"
+      criteria: "https://vadi2.github.io/west-a-triage-ig/StructureDefinition/west-a-news2-observation"
+    followedBy:
+      mappings:
+        - name: "iterateNews2"
+          with:
+            fhir: "resource"
+            openehr: "$reference"
+          reference:
+            resourceType: "Observation"
+            mappings:
+              - name: "news2Slot"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='NEWS2']/items[openEHR-EHR-OBSERVATION.news2.v1]"
+                slotArchetype: "OBSERVATION.news2.v1-westa"
+
+  # ---------------------------------------------------------------------------
+  # Warning symptoms — OBSERVATION.symptom_sign_screening.v1 named 'Dyspnea'.
+  # The event is 0..* so one Observation per event occurrence. The IG does not
+  # model coded warning symptoms ("not modelled yet"), so these entries carry a
+  # local profile URL and are excluded from IG validation — see README gap W1.
+  # ---------------------------------------------------------------------------
+  - name: "dyspneaParent"
+    with:
+      fhir: "$resource.entry"
+      openehr: "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='Warning symptoms']/items[openEHR-EHR-OBSERVATION.symptom_sign_screening.v1]/data[at0001]/events[at0002]"
+    fhirCondition:
+      targetRoot: "$resource.entry"
+      targetAttribute: "resource.meta.profile"
+      operator: "one of"
+      criteria: "http://openfhir.com/westa/fhir/StructureDefinition/west-a-warning-symptom-screening"
+    followedBy:
+      mappings:
+        - name: "iterateDyspnea"
+          with:
+            fhir: "resource"
+            openehr: "$reference"
+          reference:
+            resourceType: "Observation"
+            mappings:
+              - name: "dyspneaSlot"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='Warning symptoms']/items[openEHR-EHR-OBSERVATION.symptom_sign_screening.v1]"
+                slotArchetype: "OBSERVATION.symptom_sign_screening.v1-westa-dyspnea"
+
+  # ---------------------------------------------------------------------------
+  # Triage result — ADMIN_ENTRY.triage.v0 'WEST severity level', profiled
+  # west-a-triage-observation. ADMIN_ENTRY has no HISTORY/event, so the parent
+  # is rooted on the entry itself (0..1).
+  # ---------------------------------------------------------------------------
+  - name: "triageParent"
+    with:
+      fhir: "$resource.entry"
+      openehr: "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='WEST  severity level']/items[openEHR-EHR-ADMIN_ENTRY.triage.v0]"
+    fhirCondition:
+      targetRoot: "$resource.entry"
+      targetAttribute: "resource.meta.profile"
+      operator: "one of"
+      criteria: "https://vadi2.github.io/west-a-triage-ig/StructureDefinition/west-a-triage-observation"
+    followedBy:
+      mappings:
+        - name: "iterateTriage"
+          with:
+            fhir: "resource"
+            openehr: "$reference"
+          reference:
+            resourceType: "Observation"
+            mappings:
+              - name: "triageSlot"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='WEST  severity level']/items[openEHR-EHR-ADMIN_ENTRY.triage.v0]"
+                slotArchetype: "ADMIN_ENTRY.triage.v0-westa"
+              # west-a-triage-observation requires effective[x] 1.., but
+              # ADMIN_ENTRY.triage.v0 has no time element of its own: an
+              # ADMIN_ENTRY carries no HISTORY/EVENT. The composition's
+              # start_time is the triage time, and it can only be reached from
+              # this mapper - a slot mapper rooted on the ADMIN_ENTRY cannot see
+              # $composition. README decision T2.
+              - name: "triageTime"
+                with:
+                  fhir: "effective"
+                  openehr: "$composition/context/start_time"

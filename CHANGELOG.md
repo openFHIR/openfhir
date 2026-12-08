@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   element's own path (`…/presence|code`), which the composition could not be built from. It is now written to the
   `coded_text_value` leaf, and a CodeableConcept carrying only text to `text_value` (dropped if the choice offers
   no `DV_TEXT`). Elements that are exactly `DV_CODED_TEXT | DV_TEXT` are unchanged (`|code`, `|other`)
+- to FHIR: Bundle entries the engine created itself had an illegal resource id (`#<uuid>`) and either the same
+  value as `fullUrl` or no `fullUrl` at all, which the HL7 validator rejects. The `#` is now stripped and `fullUrl`
+  is set to `urn:uuid:<id>`, on every FHIR version. `transaction` and `batch` Bundles are unchanged. The
+  `Provenance.target` that `$tofhir` writes for such an entry follows it to `urn:uuid:<id>`
 - the Docker image builds again: its build stage is back on Java 21, after an automated bump to Java 26 broke
   compilation. Dependabot no longer proposes Java version changes for the base images
 
