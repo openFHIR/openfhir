@@ -183,4 +183,66 @@ public class OpenEhrPopulatorTest {
                                 participationFlat.get("test/context/participations:0|name").getAsString());
         }
     }
+
+    /**
+     * A Reference that names its party only by a logical identifier: the identifier is the |id, qualified by its
+     * system, for a party and a participation alike.
+     */
+    @Test
+    public void identifierOnlyReferenceWritesTheIdentifierAsId() {
+        final List<org.hl7.fhir.instance.model.api.IBaseReference> identifierOnly = List.of(
+                new org.hl7.fhir.dstu3.model.Reference().setIdentifier(
+                        new org.hl7.fhir.dstu3.model.Identifier().setSystem("http://example.org/staff").setValue("123")),
+                new Reference().setIdentifier(new Identifier().setSystem("http://example.org/staff").setValue("123")),
+                new org.hl7.fhir.r4b.model.Reference().setIdentifier(
+                        new org.hl7.fhir.r4b.model.Identifier().setSystem("http://example.org/staff").setValue("123")),
+                new org.hl7.fhir.r5.model.Reference().setIdentifier(
+                        new org.hl7.fhir.r5.model.Identifier().setSystem("http://example.org/staff").setValue("123")));
+        for (final org.hl7.fhir.instance.model.api.IBaseReference reference : identifierOnly) {
+            final String version = reference.getClass().getName();
+
+            final JsonObject partyFlat = new JsonObject();
+            populator.setOpenEhrValue(null, "test/composer", reference,
+                                      FhirConnectConst.DV_PARTY_IDENTIFIED, false, partyFlat, null, null);
+            Assert.assertEquals(version + " added " + partyFlat, 3, partyFlat.size());
+            Assert.assertEquals("123", partyFlat.get("test/composer|id").getAsString());
+            Assert.assertEquals("http://example.org/staff", partyFlat.get("test/composer|id_scheme").getAsString());
+            Assert.assertEquals("http://example.org/staff",
+                                partyFlat.get("test/composer|id_namespace").getAsString());
+
+            final JsonObject participationFlat = new JsonObject();
+            populator.setOpenEhrValue(null, "test/context/participations:0", reference,
+                                      FhirConnectConst.DV_PARTICIPATION, false, participationFlat, null, null);
+            Assert.assertEquals(version + " added " + participationFlat, 3, participationFlat.size());
+            Assert.assertEquals("123", participationFlat.get("test/context/participations:0|id").getAsString());
+            Assert.assertEquals("http://example.org/staff",
+                                participationFlat.get("test/context/participations:0|id_namespace").getAsString());
+            Assert.assertEquals("Base", participationFlat.get("test/context/participations:0|id_scheme").getAsString());
+        }
+    }
+
+    /**
+     * A party Reference with a logical identifier that has no system gets "N/A" as scheme and namespace, as a
+     * Reference without a base URL does; with a display as well, the display is its |name.
+     */
+    @Test
+    public void identifierOnlyPartyWithoutSystemAndWithDisplay() {
+        final JsonObject withoutSystem = new JsonObject();
+        populator.setOpenEhrValue(null, "test/composer",
+                                  new Reference().setIdentifier(new Identifier().setValue("123")),
+                                  FhirConnectConst.DV_PARTY_IDENTIFIED, false, withoutSystem, null, null);
+        Assert.assertEquals(withoutSystem.toString(), 3, withoutSystem.size());
+        Assert.assertEquals("123", withoutSystem.get("test/composer|id").getAsString());
+        Assert.assertEquals("N/A", withoutSystem.get("test/composer|id_scheme").getAsString());
+        Assert.assertEquals("N/A", withoutSystem.get("test/composer|id_namespace").getAsString());
+
+        final JsonObject withDisplay = new JsonObject();
+        populator.setOpenEhrValue(null, "test/composer",
+                                  new Reference().setDisplay("Dr. Display").setIdentifier(
+                                          new Identifier().setSystem("http://example.org/staff").setValue("123")),
+                                  FhirConnectConst.DV_PARTY_IDENTIFIED, false, withDisplay, null, null);
+        Assert.assertEquals(withDisplay.toString(), 4, withDisplay.size());
+        Assert.assertEquals("Dr. Display", withDisplay.get("test/composer|name").getAsString());
+        Assert.assertEquals("123", withDisplay.get("test/composer|id").getAsString());
+    }
 }

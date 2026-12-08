@@ -1234,9 +1234,16 @@ public class OpenEhrPopulator {
             return true;
         } else if (value instanceof IBaseReference reference) {
             final String id = reference.getReferenceElement().getValue();
-            if (id == null) {
-                // no id to qualify: an |id_scheme without an |id is rejected by the flat unmarshaller
+            if (StringUtils.isEmpty(id)) {
+                // no reference: the party is named by its display and identified by its logical identifier, if any.
+                // An |id_scheme without an |id is rejected by the flat unmarshaller.
                 addToConstructingFlat(path + "|name", reference.getDisplayElement().getValueAsString(), flat);
+                final String[] identifier = referenceIdentifier(reference);
+                if (StringUtils.isNotEmpty(identifier[0])) {
+                    addToConstructingFlat(path + "|id", identifier[0], flat);
+                    addToConstructingFlat(path + "|id_scheme", identifier[1] == null ? "N/A" : identifier[1], flat);
+                    addToConstructingFlat(path + "|id_namespace", identifier[1] == null ? "N/A" : identifier[1], flat);
+                }
                 return true;
             }
             addToConstructingFlat(path + "|id", id, flat);
@@ -1252,6 +1259,22 @@ public class OpenEhrPopulator {
                     value.getClass());
         }
         return false;
+    }
+
+    /**
+     * The value and system of a Reference's logical identifier, on any supported FHIR version; nulls if it has none.
+     */
+    private static String[] referenceIdentifier(final IBaseReference reference) {
+        if (reference instanceof Reference r4Reference) {
+            return new String[]{r4Reference.getIdentifier().getValue(), r4Reference.getIdentifier().getSystem()};
+        } else if (reference instanceof org.hl7.fhir.r5.model.Reference r5Reference) {
+            return new String[]{r5Reference.getIdentifier().getValue(), r5Reference.getIdentifier().getSystem()};
+        } else if (reference instanceof org.hl7.fhir.dstu3.model.Reference r3Reference) {
+            return new String[]{r3Reference.getIdentifier().getValue(), r3Reference.getIdentifier().getSystem()};
+        } else if (reference instanceof org.hl7.fhir.r4b.model.Reference r4bReference) {
+            return new String[]{r4bReference.getIdentifier().getValue(), r4bReference.getIdentifier().getSystem()};
+        }
+        return new String[]{null, null};
     }
 
     /**
@@ -1279,26 +1302,11 @@ public class OpenEhrPopulator {
                 addToConstructingFlat(participationPath + "|id_namespace", translate(baseUrl, null, terminology), flat);
                 addToConstructingFlat(participationPath + "|id_scheme", referenceElement.getResourceType(), flat);
             } else {
-                final String identifierValue;
-                final String identifierSystem;
-                if (value instanceof Reference r4Reference) {
-                    identifierValue = r4Reference.getIdentifier().getValue();
-                    identifierSystem = r4Reference.getIdentifier().getSystem();
-                } else if (value instanceof org.hl7.fhir.r5.model.Reference r5Reference) {
-                    identifierValue = r5Reference.getIdentifier().getValue();
-                    identifierSystem = r5Reference.getIdentifier().getSystem();
-                } else if (value instanceof org.hl7.fhir.dstu3.model.Reference r3Reference) {
-                    identifierValue = r3Reference.getIdentifier().getValue();
-                    identifierSystem = r3Reference.getIdentifier().getSystem();
-                } else if (value instanceof org.hl7.fhir.r4b.model.Reference r4bReference) {
-                    identifierValue = r4bReference.getIdentifier().getValue();
-                    identifierSystem = r4bReference.getIdentifier().getSystem();
-                } else {
-                    identifierValue = null;
-                    identifierSystem = null;
-                }
+                final String[] identifier = referenceIdentifier(reference);
+                final String identifierValue = identifier[0];
+                final String identifierSystem = identifier[1];
                 // no id to qualify: an |id_scheme without an |id is rejected by the flat unmarshaller
-                if (identifierValue != null) {
+                if (StringUtils.isNotEmpty(identifierValue)) {
                     addToConstructingFlat(participationPath + "|id", identifierValue, flat);
                     addToConstructingFlat(participationPath + "|id_namespace",
                                           translate(identifierSystem, null, terminology), flat);
