@@ -169,6 +169,12 @@
             <groupId>ca.uhn.hapi.fhir</groupId>
             <artifactId>hapi-fhir-validation-resources-r4</artifactId>
         </dependency>
+        <!-- FhirInstanceValidator, for tests that validate produced resources against an IG package -->
+        <dependency>
+            <groupId>ca.uhn.hapi.fhir</groupId>
+            <artifactId>hapi-fhir-validation</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.fhir</groupId>
             <artifactId>ucum</artifactId>

@@ -1,0 +1,914 @@
+grammar: FHIRConnect/v1.0.0
+type: model
+metadata:
+  name: "OBSERVATION.news2.v1-westa"
+  version: 0.0.1-alpha
+spec:
+  system: FHIR
+  version: R4
+  openEhrConfig:
+    archetype: "openEHR-EHR-OBSERVATION.news2.v1"
+  fhirConfig:
+    # Base Observation, NOT the profile URL: the engine derives the Java class
+    # from the last URL segment. The profile is declared below by the
+    # metaProfile manual, which is what IG validation reads.
+    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation
+
+preprocessor:
+  fhirConditions:
+    # Drop inbound Observations that are not the NEWS2 total: the Bundle also
+    # carries the triage Observation and the warning-symptom screenings.
+    - targetRoot: "$resource"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104051000000101"
+
+mappings:
+
+  # --- fixed header: profile, status, category, code -------------------------
+  - name: "metaProfile"
+    with:
+      fhir: "$resource.meta"
+      openehr: "$archetype"
+    manual:
+      - name: "profileUrl"
+        fhir:
+          - path: "profile"
+            value: "https://vadi2.github.io/west-a-triage-ig/StructureDefinition/west-a-news2-observation"
+
+  - name: "status"
+    with:
+      fhir: "$resource"
+      openehr: "$archetype"
+    manual:
+      - name: "finalStatus"
+        fhir:
+          - path: "status"
+            value: "final"
+
+  - name: "category"
+    with:
+      fhir: "$resource.category.coding"
+      openehr: "$archetype"
+    manual:
+      # Profile slice category:survey, pattern-fixed by the IG.
+      - name: "surveyCategory"
+        fhir:
+          - path: "code"
+            value: "survey"
+          - path: "system"
+            value: "http://terminology.hl7.org/CodeSystem/observation-category"
+          - path: "display"
+            value: "Survey"
+
+  - name: "code"
+    with:
+      fhir: "$resource.code.coding"
+      openehr: "$archetype"
+    manual:
+      # Observation.code pattern-fixed to SNOMED 1104051000000101 by the profile.
+      - name: "news2TotalCode"
+        fhir:
+          - path: "code"
+            value: "1104051000000101"
+          - path: "system"
+            value: "http://snomed.info/sct"
+          - path: "version"
+            value: "http://snomed.info/sct/45991000052106"
+
+  # --- total score and time --------------------------------------------------
+  - name: "totalScore"
+    with:
+      # Profile: value[x] is 1.. and typed integer. DV_COUNT -> magnitude.
+      fhir: "$resource.value.as(Integer)"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]/items[at0028]"
+
+  - name: "time"
+    with:
+      # Profile: effective[x] 1.. typed dateTime.
+      fhir: "$resource.effective.as(DateTime)"
+      openehr: "$archetype/data[at0001]/events[at0002]/time"
+
+  # Respiration rate sub-score -> component:respirationRate (SNOMED 1104301000000104), valueInteger.
+  - name: "respirationRateParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104301000000104"
+    openehrCondition:
+      # Every sub-score is 0..1 in the template; without this guard an absent
+      # score emits a component with a code and no value, which the profile
+      # rejects (component.value[x] 1..) and which no path diff would catch.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+      targetAttribute: "items[at0006]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "respirationRateValue"
+          with:
+            # The profile types component.value[x] as integer, so the score goes
+            # there. |ordinal is the DV_ORDINAL's score.
+            fhir: "value.as(Integer)"
+            openehr: "items[at0006]|ordinal"
+        # The DV_ORDINAL's symbol - the clinical band the score came from
+        # (at0021 '<=8') - has no home in the profile, and the score alone cannot
+        # rebuild it: the relation is not invertible (score 3 is both at0021
+        # '<=8' and at0064 '>=25'), and a DV_ORDINAL without its symbol is
+        # invalid against the OPT. So the at-code travels in a project extension
+        # on the component. README gap N1 proposes it as an IG addition.
+        - name: "respirationRateBand"
+          with:
+            fhir: "extension"
+            openehr: "$openehrRoot"
+          fhirCondition:
+            targetRoot: "extension"
+            targetAttribute: "url"
+            operator: "one of"
+            criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+          followedBy:
+            mappings:
+              - name: "respirationRateBandValue"
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0006]"
+              - name: "respirationRateBandSystem"
+                # The band code is archetype-local and is carried verbatim; this only
+                # names the archetype as its system, because a Coding with a code and
+                # no system has no defined meaning and cannot be validated. FHIR-only:
+                # DV_ORDINAL has no |terminology to restore on the return leg.
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0006]"
+                manual:
+                  - name: "archetypeSystem"
+                    fhir:
+                      - path: "system"
+                        value: "http://openehr.org/ckm/archetypes/openEHR-EHR-OBSERVATION.news2.v1"
+              - name: "respirationRateBandUrl"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "url"
+                    fhir:
+                      - path: "url"
+                        value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+
+        - name: "respirationRateCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            # A fhirCondition only filters inbound; without this writer the
+            # component goes out with a null code and can never be matched back.
+            - name: "respirationRateCodeManual"
+              fhir:
+                - path: "code"
+                  value: "1104301000000104"
+                - path: "system"
+                  value: "http://snomed.info/sct"
+                - path: "version"
+                  value: "http://snomed.info/sct/45991000052106"
+  # SpO₂ Scale 1 sub-score -> component:oxygenSaturationScale1 (SNOMED 1104311000000102), valueInteger.
+  - name: "oxygenSaturationScale1Parent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104311000000102"
+    openehrCondition:
+      # Every sub-score is 0..1 in the template; without this guard an absent
+      # score emits a component with a code and no value, which the profile
+      # rejects (component.value[x] 1..) and which no path diff would catch.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+      targetAttribute: "items[at0029]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "oxygenSaturationScale1Value"
+          with:
+            # The profile types component.value[x] as integer, so the score goes
+            # there. |ordinal is the DV_ORDINAL's score.
+            fhir: "value.as(Integer)"
+            openehr: "items[at0029]|ordinal"
+        # The DV_ORDINAL's symbol - the clinical band the score came from
+        # (at0021 '<=8') - has no home in the profile, and the score alone cannot
+        # rebuild it: the relation is not invertible (score 3 is both at0021
+        # '<=8' and at0064 '>=25'), and a DV_ORDINAL without its symbol is
+        # invalid against the OPT. So the at-code travels in a project extension
+        # on the component. README gap N1 proposes it as an IG addition.
+        - name: "oxygenSaturationScale1Band"
+          with:
+            fhir: "extension"
+            openehr: "$openehrRoot"
+          fhirCondition:
+            targetRoot: "extension"
+            targetAttribute: "url"
+            operator: "one of"
+            criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+          followedBy:
+            mappings:
+              - name: "oxygenSaturationScale1BandValue"
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0029]"
+              - name: "oxygenSaturationScale1BandSystem"
+                # The band code is archetype-local and is carried verbatim; this only
+                # names the archetype as its system, because a Coding with a code and
+                # no system has no defined meaning and cannot be validated. FHIR-only:
+                # DV_ORDINAL has no |terminology to restore on the return leg.
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0029]"
+                manual:
+                  - name: "archetypeSystem"
+                    fhir:
+                      - path: "system"
+                        value: "http://openehr.org/ckm/archetypes/openEHR-EHR-OBSERVATION.news2.v1"
+              - name: "oxygenSaturationScale1BandUrl"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "url"
+                    fhir:
+                      - path: "url"
+                        value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+
+        - name: "oxygenSaturationScale1Code"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            # A fhirCondition only filters inbound; without this writer the
+            # component goes out with a null code and can never be matched back.
+            - name: "oxygenSaturationScale1CodeManual"
+              fhir:
+                - path: "code"
+                  value: "1104311000000102"
+                - path: "system"
+                  value: "http://snomed.info/sct"
+                - path: "version"
+                  value: "http://snomed.info/sct/45991000052106"
+  # SpO₂ Scale 2 sub-score -> component:oxygenSaturationScale2 (SNOMED 1104321000000108), valueInteger.
+  - name: "oxygenSaturationScale2Parent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104321000000108"
+    openehrCondition:
+      # Every sub-score is 0..1 in the template; without this guard an absent
+      # score emits a component with a code and no value, which the profile
+      # rejects (component.value[x] 1..) and which no path diff would catch.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+      targetAttribute: "items[at0047]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "oxygenSaturationScale2Value"
+          with:
+            # The profile types component.value[x] as integer, so the score goes
+            # there. |ordinal is the DV_ORDINAL's score.
+            fhir: "value.as(Integer)"
+            openehr: "items[at0047]|ordinal"
+        # The DV_ORDINAL's symbol - the clinical band the score came from
+        # (at0021 '<=8') - has no home in the profile, and the score alone cannot
+        # rebuild it: the relation is not invertible (score 3 is both at0021
+        # '<=8' and at0064 '>=25'), and a DV_ORDINAL without its symbol is
+        # invalid against the OPT. So the at-code travels in a project extension
+        # on the component. README gap N1 proposes it as an IG addition.
+        - name: "oxygenSaturationScale2Band"
+          with:
+            fhir: "extension"
+            openehr: "$openehrRoot"
+          fhirCondition:
+            targetRoot: "extension"
+            targetAttribute: "url"
+            operator: "one of"
+            criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+          followedBy:
+            mappings:
+              - name: "oxygenSaturationScale2BandValue"
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0047]"
+              - name: "oxygenSaturationScale2BandSystem"
+                # The band code is archetype-local and is carried verbatim; this only
+                # names the archetype as its system, because a Coding with a code and
+                # no system has no defined meaning and cannot be validated. FHIR-only:
+                # DV_ORDINAL has no |terminology to restore on the return leg.
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0047]"
+                manual:
+                  - name: "archetypeSystem"
+                    fhir:
+                      - path: "system"
+                        value: "http://openehr.org/ckm/archetypes/openEHR-EHR-OBSERVATION.news2.v1"
+              - name: "oxygenSaturationScale2BandUrl"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "url"
+                    fhir:
+                      - path: "url"
+                        value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+
+        - name: "oxygenSaturationScale2Code"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            # A fhirCondition only filters inbound; without this writer the
+            # component goes out with a null code and can never be matched back.
+            - name: "oxygenSaturationScale2CodeManual"
+              fhir:
+                - path: "code"
+                  value: "1104321000000108"
+                - path: "system"
+                  value: "http://snomed.info/sct"
+                - path: "version"
+                  value: "http://snomed.info/sct/45991000052106"
+  # Air or oxygen? sub-score -> component:airOrOxygen (SNOMED 1104331000000105), valueInteger.
+  - name: "airOrOxygenParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104331000000105"
+    openehrCondition:
+      # Every sub-score is 0..1 in the template; without this guard an absent
+      # score emits a component with a code and no value, which the profile
+      # rejects (component.value[x] 1..) and which no path diff would catch.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+      targetAttribute: "items[at0034]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "airOrOxygenValue"
+          with:
+            # The profile types component.value[x] as integer, so the score goes
+            # there. |ordinal is the DV_ORDINAL's score.
+            fhir: "value.as(Integer)"
+            openehr: "items[at0034]|ordinal"
+        # The DV_ORDINAL's symbol - the clinical band the score came from
+        # (at0021 '<=8') - has no home in the profile, and the score alone cannot
+        # rebuild it: the relation is not invertible (score 3 is both at0021
+        # '<=8' and at0064 '>=25'), and a DV_ORDINAL without its symbol is
+        # invalid against the OPT. So the at-code travels in a project extension
+        # on the component. README gap N1 proposes it as an IG addition.
+        - name: "airOrOxygenBand"
+          with:
+            fhir: "extension"
+            openehr: "$openehrRoot"
+          fhirCondition:
+            targetRoot: "extension"
+            targetAttribute: "url"
+            operator: "one of"
+            criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+          followedBy:
+            mappings:
+              - name: "airOrOxygenBandValue"
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0034]"
+              - name: "airOrOxygenBandSystem"
+                # The band code is archetype-local and is carried verbatim; this only
+                # names the archetype as its system, because a Coding with a code and
+                # no system has no defined meaning and cannot be validated. FHIR-only:
+                # DV_ORDINAL has no |terminology to restore on the return leg.
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0034]"
+                manual:
+                  - name: "archetypeSystem"
+                    fhir:
+                      - path: "system"
+                        value: "http://openehr.org/ckm/archetypes/openEHR-EHR-OBSERVATION.news2.v1"
+              - name: "airOrOxygenBandUrl"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "url"
+                    fhir:
+                      - path: "url"
+                        value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+
+        - name: "airOrOxygenCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            # A fhirCondition only filters inbound; without this writer the
+            # component goes out with a null code and can never be matched back.
+            - name: "airOrOxygenCodeManual"
+              fhir:
+                - path: "code"
+                  value: "1104331000000105"
+                - path: "system"
+                  value: "http://snomed.info/sct"
+                - path: "version"
+                  value: "http://snomed.info/sct/45991000052106"
+  # Systolic blood pressure sub-score -> component:systolicBloodPressure (SNOMED 1104341000000101), valueInteger.
+  - name: "systolicBloodPressureParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104341000000101"
+    openehrCondition:
+      # Every sub-score is 0..1 in the template; without this guard an absent
+      # score emits a component with a code and no value, which the profile
+      # rejects (component.value[x] 1..) and which no path diff would catch.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+      targetAttribute: "items[at0004]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "systolicBloodPressureValue"
+          with:
+            # The profile types component.value[x] as integer, so the score goes
+            # there. |ordinal is the DV_ORDINAL's score.
+            fhir: "value.as(Integer)"
+            openehr: "items[at0004]|ordinal"
+        # The DV_ORDINAL's symbol - the clinical band the score came from
+        # (at0021 '<=8') - has no home in the profile, and the score alone cannot
+        # rebuild it: the relation is not invertible (score 3 is both at0021
+        # '<=8' and at0064 '>=25'), and a DV_ORDINAL without its symbol is
+        # invalid against the OPT. So the at-code travels in a project extension
+        # on the component. README gap N1 proposes it as an IG addition.
+        - name: "systolicBloodPressureBand"
+          with:
+            fhir: "extension"
+            openehr: "$openehrRoot"
+          fhirCondition:
+            targetRoot: "extension"
+            targetAttribute: "url"
+            operator: "one of"
+            criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+          followedBy:
+            mappings:
+              - name: "systolicBloodPressureBandValue"
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0004]"
+              - name: "systolicBloodPressureBandSystem"
+                # The band code is archetype-local and is carried verbatim; this only
+                # names the archetype as its system, because a Coding with a code and
+                # no system has no defined meaning and cannot be validated. FHIR-only:
+                # DV_ORDINAL has no |terminology to restore on the return leg.
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0004]"
+                manual:
+                  - name: "archetypeSystem"
+                    fhir:
+                      - path: "system"
+                        value: "http://openehr.org/ckm/archetypes/openEHR-EHR-OBSERVATION.news2.v1"
+              - name: "systolicBloodPressureBandUrl"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "url"
+                    fhir:
+                      - path: "url"
+                        value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+
+        - name: "systolicBloodPressureCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            # A fhirCondition only filters inbound; without this writer the
+            # component goes out with a null code and can never be matched back.
+            - name: "systolicBloodPressureCodeManual"
+              fhir:
+                - path: "code"
+                  value: "1104341000000101"
+                - path: "system"
+                  value: "http://snomed.info/sct"
+                - path: "version"
+                  value: "http://snomed.info/sct/45991000052106"
+  # Pulse sub-score -> component:pulse (SNOMED 1104351000000103), valueInteger.
+  - name: "pulseParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104351000000103"
+    openehrCondition:
+      # Every sub-score is 0..1 in the template; without this guard an absent
+      # score emits a component with a code and no value, which the profile
+      # rejects (component.value[x] 1..) and which no path diff would catch.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+      targetAttribute: "items[at0005]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "pulseValue"
+          with:
+            # The profile types component.value[x] as integer, so the score goes
+            # there. |ordinal is the DV_ORDINAL's score.
+            fhir: "value.as(Integer)"
+            openehr: "items[at0005]|ordinal"
+        # The DV_ORDINAL's symbol - the clinical band the score came from
+        # (at0021 '<=8') - has no home in the profile, and the score alone cannot
+        # rebuild it: the relation is not invertible (score 3 is both at0021
+        # '<=8' and at0064 '>=25'), and a DV_ORDINAL without its symbol is
+        # invalid against the OPT. So the at-code travels in a project extension
+        # on the component. README gap N1 proposes it as an IG addition.
+        - name: "pulseBand"
+          with:
+            fhir: "extension"
+            openehr: "$openehrRoot"
+          fhirCondition:
+            targetRoot: "extension"
+            targetAttribute: "url"
+            operator: "one of"
+            criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+          followedBy:
+            mappings:
+              - name: "pulseBandValue"
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0005]"
+              - name: "pulseBandSystem"
+                # The band code is archetype-local and is carried verbatim; this only
+                # names the archetype as its system, because a Coding with a code and
+                # no system has no defined meaning and cannot be validated. FHIR-only:
+                # DV_ORDINAL has no |terminology to restore on the return leg.
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0005]"
+                manual:
+                  - name: "archetypeSystem"
+                    fhir:
+                      - path: "system"
+                        value: "http://openehr.org/ckm/archetypes/openEHR-EHR-OBSERVATION.news2.v1"
+              - name: "pulseBandUrl"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "url"
+                    fhir:
+                      - path: "url"
+                        value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+
+        - name: "pulseCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            # A fhirCondition only filters inbound; without this writer the
+            # component goes out with a null code and can never be matched back.
+            - name: "pulseCodeManual"
+              fhir:
+                - path: "code"
+                  value: "1104351000000103"
+                - path: "system"
+                  value: "http://snomed.info/sct"
+                - path: "version"
+                  value: "http://snomed.info/sct/45991000052106"
+  # Consciousness sub-score -> component:consciousness (SNOMED 1104361000000100), valueInteger.
+  - name: "consciousnessParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104361000000100"
+    openehrCondition:
+      # Every sub-score is 0..1 in the template; without this guard an absent
+      # score emits a component with a code and no value, which the profile
+      # rejects (component.value[x] 1..) and which no path diff would catch.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+      targetAttribute: "items[at0008]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "consciousnessValue"
+          with:
+            # The profile types component.value[x] as integer, so the score goes
+            # there. |ordinal is the DV_ORDINAL's score.
+            fhir: "value.as(Integer)"
+            openehr: "items[at0008]|ordinal"
+        # The DV_ORDINAL's symbol - the clinical band the score came from
+        # (at0021 '<=8') - has no home in the profile, and the score alone cannot
+        # rebuild it: the relation is not invertible (score 3 is both at0021
+        # '<=8' and at0064 '>=25'), and a DV_ORDINAL without its symbol is
+        # invalid against the OPT. So the at-code travels in a project extension
+        # on the component. README gap N1 proposes it as an IG addition.
+        - name: "consciousnessBand"
+          with:
+            fhir: "extension"
+            openehr: "$openehrRoot"
+          fhirCondition:
+            targetRoot: "extension"
+            targetAttribute: "url"
+            operator: "one of"
+            criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+          followedBy:
+            mappings:
+              - name: "consciousnessBandValue"
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0008]"
+              - name: "consciousnessBandSystem"
+                # The band code is archetype-local and is carried verbatim; this only
+                # names the archetype as its system, because a Coding with a code and
+                # no system has no defined meaning and cannot be validated. FHIR-only:
+                # DV_ORDINAL has no |terminology to restore on the return leg.
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0008]"
+                manual:
+                  - name: "archetypeSystem"
+                    fhir:
+                      - path: "system"
+                        value: "http://openehr.org/ckm/archetypes/openEHR-EHR-OBSERVATION.news2.v1"
+              - name: "consciousnessBandUrl"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "url"
+                    fhir:
+                      - path: "url"
+                        value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+
+        - name: "consciousnessCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            # A fhirCondition only filters inbound; without this writer the
+            # component goes out with a null code and can never be matched back.
+            - name: "consciousnessCodeManual"
+              fhir:
+                - path: "code"
+                  value: "1104361000000100"
+                - path: "system"
+                  value: "http://snomed.info/sct"
+                - path: "version"
+                  value: "http://snomed.info/sct/45991000052106"
+  # Temperature sub-score -> component:temperature (SNOMED 1104371000000107), valueInteger.
+  - name: "temperatureParent"
+    with:
+      fhir: "$resource.component"
+      openehr: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+    fhirCondition:
+      targetRoot: "$resource.component"
+      targetAttribute: "code.coding.code"
+      operator: "one of"
+      criteria: "1104371000000107"
+    openehrCondition:
+      # Every sub-score is 0..1 in the template; without this guard an absent
+      # score emits a component with a code and no value, which the profile
+      # rejects (component.value[x] 1..) and which no path diff would catch.
+      targetRoot: "$archetype/data[at0001]/events[at0002]/data[at0003]"
+      targetAttribute: "items[at0007]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "temperatureValue"
+          with:
+            # The profile types component.value[x] as integer, so the score goes
+            # there. |ordinal is the DV_ORDINAL's score.
+            fhir: "value.as(Integer)"
+            openehr: "items[at0007]|ordinal"
+        # The DV_ORDINAL's symbol - the clinical band the score came from
+        # (at0021 '<=8') - has no home in the profile, and the score alone cannot
+        # rebuild it: the relation is not invertible (score 3 is both at0021
+        # '<=8' and at0064 '>=25'), and a DV_ORDINAL without its symbol is
+        # invalid against the OPT. So the at-code travels in a project extension
+        # on the component. README gap N1 proposes it as an IG addition.
+        - name: "temperatureBand"
+          with:
+            fhir: "extension"
+            openehr: "$openehrRoot"
+          fhirCondition:
+            targetRoot: "extension"
+            targetAttribute: "url"
+            operator: "one of"
+            criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+          followedBy:
+            mappings:
+              - name: "temperatureBandValue"
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0007]"
+              - name: "temperatureBandSystem"
+                # The band code is archetype-local and is carried verbatim; this only
+                # names the archetype as its system, because a Coding with a code and
+                # no system has no defined meaning and cannot be validated. FHIR-only:
+                # DV_ORDINAL has no |terminology to restore on the return leg.
+                with:
+                  fhir: "value.as(Coding)"
+                  openehr: "items[at0007]"
+                manual:
+                  - name: "archetypeSystem"
+                    fhir:
+                      - path: "system"
+                        value: "http://openehr.org/ckm/archetypes/openEHR-EHR-OBSERVATION.news2.v1"
+              - name: "temperatureBandUrl"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "url"
+                    fhir:
+                      - path: "url"
+                        value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-sub-score-band"
+
+        - name: "temperatureCode"
+          with:
+            fhir: "code.coding"
+            openehr: "$openehrRoot"
+          manual:
+            # A fhirCondition only filters inbound; without this writer the
+            # component goes out with a null code and can never be matched back.
+            - name: "temperatureCodeManual"
+              fhir:
+                - path: "code"
+                  value: "1104371000000107"
+                - path: "system"
+                  value: "http://snomed.info/sct"
+                - path: "version"
+                  value: "http://snomed.info/sct/45991000052106"
+  # --- clinical risk category -----------------------------------------------
+  # at0056 is a DV_CODED_TEXT with the archetype's own at-codes (at0057 Low ..
+  # at0060 High). The IG's NEWS2 profile has no element for it: value[x] is the
+  # integer total and the component slicing is closed to the eight sub-scores.
+  # It is therefore carried in a project extension and declared in the README
+  # (gap N2) as a candidate addition to the IG. No agreed external terminology
+  # exists for the NEWS2 bands, so the at-code is translated to a project
+  # CodeSystem with stable codes.
+  - name: "clinicalRiskCategory"
+    with:
+      fhir: "$resource.extension"
+      openehr: "$archetype"
+    fhirCondition:
+      targetRoot: "$resource.extension"
+      targetAttribute: "url"
+      operator: "one of"
+      criteria: "http://openfhir.com/westa/fhir/StructureDefinition/news2-clinical-risk-category"
+    openehrCondition:
+      # Guard: without it an absent risk category emits a url-only extension,
+      # which is invalid FHIR and invisible to a path diff.
+      targetRoot: "$archetype"
+      targetAttribute: "data[at0001]/events[at0002]/data[at0003]/items[at0056]"
+      operator: "not empty"
+    followedBy:
+      mappings:
+        - name: "clinicalRiskCategoryValue"
+          # The at-codes carry the literal 'local' as their flat |terminology,
+          # which is not a resolvable system. One paired manual per band: the
+          # fhir side writes the project code forward, the openehr side restores
+          # the full DV_CODED_TEXT (code, terminology and the OPT's own text) on
+          # the return leg. Manuals rather than a terminology block, so the
+          # mapping needs no terminology service.
+          with:
+            fhir: "value.as(CodeableConcept).coding"
+            openehr: "data[at0001]/events[at0002]/data[at0003]/items[at0056]"
+          followedBy:
+            mappings:
+              - name: "clinicalRiskCategoryCoding"
+                with:
+                  fhir: "$fhirRoot"
+                  openehr: "$openehrRoot"
+                manual:
+                  - name: "lowRisk"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0057"
+                    fhir:
+                      - path: "code"
+                        value: "low"
+                      - path: "system"
+                        value: "http://openfhir.com/westa/fhir/CodeSystem/news2-clinical-risk"
+                      - path: "display"
+                        value: "Low"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "low"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0057"
+                      - path: "value"
+                        value: "Low"
+                  - name: "low-mediumRisk"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0058"
+                    fhir:
+                      - path: "code"
+                        value: "low-medium"
+                      - path: "system"
+                        value: "http://openfhir.com/westa/fhir/CodeSystem/news2-clinical-risk"
+                      - path: "display"
+                        value: "Low-medium"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "low-medium"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0058"
+                      - path: "value"
+                        value: "Low-medium"
+                  - name: "mediumRisk"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0059"
+                    fhir:
+                      - path: "code"
+                        value: "medium"
+                      - path: "system"
+                        value: "http://openfhir.com/westa/fhir/CodeSystem/news2-clinical-risk"
+                      - path: "display"
+                        value: "Medium"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "medium"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0059"
+                      - path: "value"
+                        value: "Medium"
+                  - name: "highRisk"
+                    openehrCondition:
+                      targetRoot: "$openehrRoot"
+                      targetAttribute: "defining_code/code_string"
+                      operator: "one of"
+                      criteria: "at0060"
+                    fhir:
+                      - path: "code"
+                        value: "high"
+                      - path: "system"
+                        value: "http://openfhir.com/westa/fhir/CodeSystem/news2-clinical-risk"
+                      - path: "display"
+                        value: "High"
+                    fhirCondition:
+                      targetRoot: "$fhirRoot"
+                      targetAttribute: "code"
+                      operator: "one of"
+                      criteria: "high"
+                    openehr:
+                      - path: "defining_code/terminology_id"
+                        value: "local"
+                      - path: "defining_code/code_string"
+                        value: "at0060"
+                      - path: "value"
+                        value: "High"
+        - name: "clinicalRiskCategoryUrl"
+          with:
+            fhir: "$fhirRoot"
+            openehr: "$openehrRoot"
+          manual:
+            - name: "url"
+              fhir:
+                - path: "url"
+                  value: "http://openfhir.com/westa/fhir/StructureDefinition/news2-clinical-risk-category"

@@ -1,0 +1,24 @@
+grammar: FHIRConnect/v1.0.0
+type: context
+metadata:
+  name: west.context
+  version: 0.0.1-alpha
+spec:
+  system: FHIR
+  version: R4
+
+context:
+  profile:
+    url: "Bundle"
+  template:
+    # EXACT template id from WEST.opt; the engine stores it normalised ('west').
+    id: "WEST"
+  archetypes:
+    # Only names listed here are loaded. A model mapping whose metadata.name is
+    # missing is skipped SILENTLY — the symptom is a short Bundle, not an error.
+    # WestABidirectionalTest asserts exact entry counts to catch it.
+    - "COMPOSITION.encounter.v1-westa"
+    - "OBSERVATION.news2.v1-westa"
+    - "OBSERVATION.symptom_sign_screening.v1-westa-dyspnea"
+    - "ADMIN_ENTRY.triage.v0-westa"
+  start: "COMPOSITION.encounter.v1-westa"

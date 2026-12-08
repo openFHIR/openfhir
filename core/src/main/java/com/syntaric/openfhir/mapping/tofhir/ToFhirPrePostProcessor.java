@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Value;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @Slf4j
 public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
@@ -64,7 +65,101 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
             mappedResource.getMeta().addProfile(bundleMetadata.getProfile());
         }
 
-        return moveContainedToSeparateEntries(mappedResource, getVersion(context));
+        final IBaseBundle processed = moveContainedToSeparateEntries(mappedResource, getVersion(context));
+        assignEntryIdsAndFullUrls(processed, getVersion(context));
+        return processed;
+    }
+
+    /**
+     * Gives the entries the engine instantiated itself a legal resource id and a matching {@code fullUrl}.
+     * <p>
+     * Such resources carry an internal {@code #<uuid>} id (see {@code FhirInstanceCreator}), which is illegal on
+     * a Bundle entry. With contained resources hoisted, HAPI's BundleBuilder also copies it into
+     * {@code entry.fullUrl}, which is then not a URI; with hoisting off, the entry has no {@code fullUrl}. Here
+     * the leading {@code #} is stripped and a missing or {@code #}-prefixed {@code fullUrl} becomes
+     * {@code urn:uuid:<uuid>}. Entries with any other id, or none, are left exactly as they were.
+     * <p>
+     * {@code transaction} and {@code batch} Bundles are left alone: their entries are addressed by
+     * {@code request.url}. It is an exclusion rather than an allow-list because a {@code Bundle.type} a root
+     * mapper writes through a {@code manual} is not yet set on the instance this runs on.
+     */
+    protected void assignEntryIdsAndFullUrls(final IBaseBundle bundle, final Spec.Version fhirVersion) {
+        if (bundle == null || !ResourceType.Bundle.name().equals(bundle.fhirType())) {
+            return;
+        }
+        final String bundleType = bundleType(bundle, fhirVersion);
+        if ("transaction".equals(bundleType) || "batch".equals(bundleType)) {
+            // their entries are addressed by entry.request.url, where a fullUrl means something else
+            return;
+        }
+        for (final BundleEntry entry : entriesOf(bundle, fhirVersion)) {
+            final IBaseResource resource = entry.resource();
+            if (resource == null) {
+                continue;
+            }
+            final String id = resource.getIdElement() == null ? null : resource.getIdElement().getValue();
+            if (id == null || !id.startsWith("#") || !isUuid(id.substring(1))) {
+                continue;
+            }
+            final String internalId = id.substring(1);
+            resource.setId(internalId);
+            if (StringUtils.isBlank(entry.fullUrl()) || entry.fullUrl().startsWith("#")) {
+                entry.fullUrlSetter().accept("urn:uuid:" + internalId);
+            }
+        }
+    }
+
+    private static boolean isUuid(final String value) {
+        try {
+            return UUID.fromString(value).toString().equalsIgnoreCase(value);
+        } catch (final IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private String bundleType(final IBaseBundle bundle, final Spec.Version fhirVersion) {
+        return switch (fhirVersion) {
+            case STU3 -> {
+                final org.hl7.fhir.dstu3.model.Bundle.BundleType type =
+                        ((org.hl7.fhir.dstu3.model.Bundle) bundle).getType();
+                yield type == null ? null : type.toCode();
+            }
+            case R4B -> {
+                final org.hl7.fhir.r4b.model.Bundle.BundleType type =
+                        ((org.hl7.fhir.r4b.model.Bundle) bundle).getType();
+                yield type == null ? null : type.toCode();
+            }
+            case R5 -> {
+                final org.hl7.fhir.r5.model.Bundle.BundleType type =
+                        ((org.hl7.fhir.r5.model.Bundle) bundle).getType();
+                yield type == null ? null : type.toCode();
+            }
+            default -> {
+                final Bundle.BundleType type = ((Bundle) bundle).getType();
+                yield type == null ? null : type.toCode();
+            }
+        };
+    }
+
+    /** A version-agnostic view over Bundle.entry. */
+    private record BundleEntry(IBaseResource resource, String fullUrl, Consumer<String> fullUrlSetter) {
+    }
+
+    private List<BundleEntry> entriesOf(final IBaseBundle bundle, final Spec.Version fhirVersion) {
+        return switch (fhirVersion) {
+            case STU3 -> ((org.hl7.fhir.dstu3.model.Bundle) bundle).getEntry().stream()
+                    .map(e -> new BundleEntry(e.getResource(), e.getFullUrl(), e::setFullUrl))
+                    .toList();
+            case R4B -> ((org.hl7.fhir.r4b.model.Bundle) bundle).getEntry().stream()
+                    .map(e -> new BundleEntry(e.getResource(), e.getFullUrl(), e::setFullUrl))
+                    .toList();
+            case R5 -> ((org.hl7.fhir.r5.model.Bundle) bundle).getEntry().stream()
+                    .map(e -> new BundleEntry(e.getResource(), e.getFullUrl(), e::setFullUrl))
+                    .toList();
+            default -> ((Bundle) bundle).getEntry().stream()
+                    .map(e -> new BundleEntry(e.getResource(), e.getFullUrl(), e::setFullUrl))
+                    .toList();
+        };
     }
 
     private void applyBundleMetadataDocument(final IBaseBundle mappedResource) {
