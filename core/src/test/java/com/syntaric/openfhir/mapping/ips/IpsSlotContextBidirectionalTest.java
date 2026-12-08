@@ -194,17 +194,31 @@ public class IpsSlotContextBidirectionalTest extends IpsBidirectionalTest {
         final Map<String, String> startAndEnd = withoutIndexes(toOpenEhrWithPerformed(new Period()
                 .setStartElement(new DateTimeType("2021-05-06T07:00:00"))
                 .setEndElement(new DateTimeType("2021-05-06T09:30:00"))));
-        Assert.assertTrue(startAndEnd.toString(),
-                startAndEnd.get(PROCEDURES + "procedure/start_datetime").startsWith("2021-05-06T07:00:00"));
-        Assert.assertTrue(startAndEnd.toString(),
-                startAndEnd.get(PROCEDURES + "procedure/time").startsWith("2021-05-06T09:30:00"));
+        assertStartsWith(startAndEnd, PROCEDURES + "procedure/start_datetime", "2021-05-06T07:00:00");
+        assertStartsWith(startAndEnd, PROCEDURES + "procedure/time", "2021-05-06T09:30:00");
+        assertIpsContextTimesUntouched(startAndEnd);
 
         final Map<String, String> startOnly = withoutIndexes(toOpenEhrWithPerformed(new Period()
                 .setStartElement(new DateTimeType("2021-05-06T07:00:00"))));
-        Assert.assertTrue(startOnly.toString(),
-                startOnly.get(PROCEDURES + "procedure/start_datetime").startsWith("2021-05-06T07:00:00"));
-        Assert.assertTrue(startOnly.toString(),
-                startOnly.get(PROCEDURES + "procedure/time").startsWith("2021-05-06T07:00:00"));
+        assertStartsWith(startOnly, PROCEDURES + "procedure/start_datetime", "2021-05-06T07:00:00");
+        assertStartsWith(startOnly, PROCEDURES + "procedure/time", "2021-05-06T07:00:00");
+        assertIpsContextTimesUntouched(startOnly);
+    }
+
+    /**
+     * A procedure's Period belongs to the procedure: the IPS composition keeps its own context start time, and the
+     * Period's times reach no other context time.
+     */
+    private static void assertIpsContextTimesUntouched(final Map<String, String> values) {
+        assertStartsWith(values, "international_patient_summary/context/start_time", "2022-02-03T04:05:06");
+        Assert.assertFalse(values.toString(), values.entrySet().stream()
+                .anyMatch(e -> e.getKey().startsWith("international_patient_summary/context/")
+                        && e.getValue().startsWith("2021-05-06")));
+    }
+
+    private static void assertStartsWith(final Map<String, String> values, final String key, final String expected) {
+        final String actual = values.get(key);
+        Assert.assertTrue(key + " is " + actual, actual != null && actual.startsWith(expected));
     }
 
     private JsonObject toOpenEhrWithPerformed(final Period performed) {

@@ -23,10 +23,11 @@ spec:
 #   the vanilla actionPerformed and actionTimeFromPerformedEnd; a Period's start goes to Start datetime (at0073), and to
 #   time when there is no end. Back to FHIR, performed is the dateTime of time; at0073 is not read back.
 # - performer is read from the ACTION's other_participations, openEHR -> FHIR only. It is not written to openEHR: the
-#   engine writes nothing for $archetype/other_participations, and the flat unmarshaller rejects an ACTION provider
-#   that has only an id. Writing it to the IPS composition instead would give the whole document the performer of
-#   one procedure. provider is overwritten only so that it no longer writes the composition's provider; the engine
-#   does not read an ACTION provider back.
+#   ACTION-level mappings tried for Procedure.performer.actor did not work with this template (a performer with a
+#   reference and display wrote nothing to other_participations, and the flat unmarshaller rejected an ACTION
+#   provider that had only an id). Writing it to the IPS composition instead would give the whole document the
+#   performer of one procedure. provider is overwritten only so that it no longer writes the composition's
+#   provider; the engine does not read an ACTION provider back.
 # composer (from Procedure.recorder) stays on the composition, as it does for the other IPS sections.
 #
 # Dropped from the EPS mapping:
