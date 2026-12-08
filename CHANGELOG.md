@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   no `DV_TEXT`). Elements that are exactly `DV_CODED_TEXT | DV_TEXT` are unchanged (`|code`, `|other`)
 - the Docker image builds again: its build stage is back on Java 21, after an automated bump to Java 26 broke
   compilation. Dependabot no longer proposes Java version changes for the base images
+- to openEHR: a FHIR Reference without an id mapped to a party or participation, e.g. the actor of an empty
+  `Procedure.performer` or one with only a `display`, wrote `|id_scheme` and `|id_namespace` without an `|id`, which
+  the composition could not be built from. Now nothing is written for an empty Reference, and only `|name` for a
+  display-only one
 
 ### Security
 - added `SECURITY.md`: how to report a vulnerability, the supported versions and the release policy. From 3.1.0 on,
