@@ -1204,6 +1204,9 @@ public class OpenEhrPopulator {
     private boolean handlePartyIdentifier(final String path, final IBase value, final boolean isMultipleTypes,
                                           final JsonObject flat,
                                           final Terminology terminology) {
+        if (isEmptyReference(value)) {
+            return true; // no party to add; an id_scheme without an id is rejected by the flat unmarshaller
+        }
         if (value instanceof IPrimitiveType<?> prim) {
             addToConstructingFlat(path + "|name", translate(prim.getValueAsString(), null, terminology), flat);
             return true;
@@ -1229,9 +1232,22 @@ public class OpenEhrPopulator {
                 }
             }
             return true;
-        } else if (value instanceof IBaseReference) {
-            addToConstructingFlat(path + "|id", ((IBaseReference) value).getReferenceElement().getValue(), flat);
-            final String baseUrl = ((IBaseReference) value).getReferenceElement().getBaseUrl();
+        } else if (value instanceof IBaseReference reference) {
+            final String id = reference.getReferenceElement().getValue();
+            if (StringUtils.isEmpty(id)) {
+                // no reference: the party is named by its display and identified by its logical identifier, if any.
+                // An |id_scheme without an |id is rejected by the flat unmarshaller.
+                addToConstructingFlat(path + "|name", reference.getDisplayElement().getValueAsString(), flat);
+                final String[] identifier = referenceIdentifier(reference);
+                if (StringUtils.isNotEmpty(identifier[0])) {
+                    addToConstructingFlat(path + "|id", identifier[0], flat);
+                    addToConstructingFlat(path + "|id_scheme", identifier[1] == null ? "N/A" : identifier[1], flat);
+                    addToConstructingFlat(path + "|id_namespace", identifier[1] == null ? "N/A" : identifier[1], flat);
+                }
+                return true;
+            }
+            addToConstructingFlat(path + "|id", id, flat);
+            final String baseUrl = reference.getReferenceElement().getBaseUrl();
             addToConstructingFlat(path + "|id_scheme", baseUrl == null ? "N/A" : baseUrl,
                                   flat);
             addToConstructingFlat(path + "|id_namespace", baseUrl == null ? "N/A" : baseUrl,
@@ -1245,9 +1261,36 @@ public class OpenEhrPopulator {
         return false;
     }
 
+    /**
+     * The value and system of a Reference's logical identifier, on any supported FHIR version; nulls if it has none.
+     */
+    private static String[] referenceIdentifier(final IBaseReference reference) {
+        if (reference instanceof Reference r4Reference) {
+            return new String[]{r4Reference.getIdentifier().getValue(), r4Reference.getIdentifier().getSystem()};
+        } else if (reference instanceof org.hl7.fhir.r5.model.Reference r5Reference) {
+            return new String[]{r5Reference.getIdentifier().getValue(), r5Reference.getIdentifier().getSystem()};
+        } else if (reference instanceof org.hl7.fhir.dstu3.model.Reference r3Reference) {
+            return new String[]{r3Reference.getIdentifier().getValue(), r3Reference.getIdentifier().getSystem()};
+        } else if (reference instanceof org.hl7.fhir.r4b.model.Reference r4bReference) {
+            return new String[]{r4bReference.getIdentifier().getValue(), r4bReference.getIdentifier().getSystem()};
+        }
+        return new String[]{null, null};
+    }
+
+    /**
+     * A Reference with no reference, identifier, display or extension, e.g. Procedure.performer.actor of a performer
+     * that was created empty.
+     */
+    private static boolean isEmptyReference(final IBase value) {
+        return value instanceof IBaseReference && value.isEmpty();
+    }
+
     private boolean handleParticipation(final String path, final IBase value, final boolean isMultipleTypes,
                                         final JsonObject flat,
                                         final Terminology terminology) {
+        if (isEmptyReference(value)) {
+            return true; // no participant to add; an id_scheme without an id is rejected by the flat unmarshaller
+        }
         final String participationPath = path.replace("other_participations", "_other_participation");
         if (value instanceof IBaseReference reference) {
             addToConstructingFlat(participationPath + "|name", reference.getDisplayElement().getValueAsString(), flat);
@@ -1259,25 +1302,14 @@ public class OpenEhrPopulator {
                 addToConstructingFlat(participationPath + "|id_namespace", translate(baseUrl, null, terminology), flat);
                 addToConstructingFlat(participationPath + "|id_scheme", referenceElement.getResourceType(), flat);
             } else {
-                if (value instanceof Reference r4Reference) {
-                    addToConstructingFlat(participationPath + "|id", r4Reference.getIdentifier().getValue(), flat);
+                final String[] identifier = referenceIdentifier(reference);
+                final String identifierValue = identifier[0];
+                final String identifierSystem = identifier[1];
+                // no id to qualify: an |id_scheme without an |id is rejected by the flat unmarshaller
+                if (StringUtils.isNotEmpty(identifierValue)) {
+                    addToConstructingFlat(participationPath + "|id", identifierValue, flat);
                     addToConstructingFlat(participationPath + "|id_namespace",
-                                          translate(r4Reference.getIdentifier().getSystem(), null, terminology), flat);
-                    addToConstructingFlat(participationPath + "|id_scheme", "Base", flat);
-                } else if (value instanceof org.hl7.fhir.r5.model.Reference r5Reference) {
-                    addToConstructingFlat(participationPath + "|id", r5Reference.getIdentifier().getValue(), flat);
-                    addToConstructingFlat(participationPath + "|id_namespace",
-                                          translate(r5Reference.getIdentifier().getSystem(), null, terminology), flat);
-                    addToConstructingFlat(participationPath + "|id_scheme", "Base", flat);
-                } else if (value instanceof org.hl7.fhir.dstu3.model.Reference r3Reference) {
-                    addToConstructingFlat(participationPath + "|id", r3Reference.getIdentifier().getValue(), flat);
-                    addToConstructingFlat(participationPath + "|id_namespace",
-                                          translate(r3Reference.getIdentifier().getSystem(), null, terminology), flat);
-                    addToConstructingFlat(participationPath + "|id_scheme", "Base", flat);
-                } else if (value instanceof org.hl7.fhir.r4b.model.Reference r4bReference) {
-                    addToConstructingFlat(participationPath + "|id", r4bReference.getIdentifier().getValue(), flat);
-                    addToConstructingFlat(participationPath + "|id_namespace",
-                                          translate(r4bReference.getIdentifier().getSystem(), null, terminology), flat);
+                                          translate(identifierSystem, null, terminology), flat);
                     addToConstructingFlat(participationPath + "|id_scheme", "Base", flat);
                 }
             }

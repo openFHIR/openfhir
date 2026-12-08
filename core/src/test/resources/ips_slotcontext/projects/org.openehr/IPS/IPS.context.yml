@@ -23,4 +23,5 @@ context:
     - "IPS_allergy.context"
     - "IPS_medication.context"
     - "IPS_device.context"
+    - "IPS_procedure.context"
   start: "COMPOSITION.health_summary.v1"

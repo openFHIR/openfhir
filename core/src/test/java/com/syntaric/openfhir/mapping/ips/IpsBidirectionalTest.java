@@ -85,8 +85,10 @@ public class IpsBidirectionalTest extends GenericTest {
         assertProblemList(composition, bundle);
         assertAllergies(composition, bundle);
         assertMedicalDevices(composition, bundle);
+        assertFurtherSections(composition, bundle);
 
         JsonObject jsonObject = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate);
+        assertFurtherFlat(jsonObject);
 
         final Composition roundTwoCompositionFromFlat = new FlatJsonUnmarshaller().unmarshal(
                 new Gson().toJson(jsonObject), new OPTParser(operationaltemplate).parse());
@@ -99,6 +101,19 @@ public class IpsBidirectionalTest extends GenericTest {
         assertProblemList(roundTwoComposition, roundTwoBundle);
         assertAllergies(roundTwoComposition, roundTwoBundle);
         assertMedicalDevices(roundTwoComposition, roundTwoBundle);
+        assertFurtherSections(roundTwoComposition, roundTwoBundle);
+    }
+
+    /**
+     * Sections only some of the mapping sets cover; asserted in both rounds of {@link #toFhirToOpenEhrToFhir()}.
+     */
+    protected void assertFurtherSections(final org.hl7.fhir.r4.model.Composition composition, final Bundle bundle) {
+    }
+
+    /**
+     * The flat composition mapped from the first round's bundle in {@link #toFhirToOpenEhrToFhir()}.
+     */
+    protected void assertFurtherFlat(final JsonObject flat) {
     }
 
     @Test
