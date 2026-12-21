@@ -76,6 +76,45 @@ public class OpenEhrPopulatorTest {
     }
 
     /**
+     * A SNOMED version that names the edition only ({@code http://snomed.info/sct/<module>}, no {@code /version/})
+     * has no date to cut out: the whole version is the terminology_id's version.
+     */
+    @Test
+    public void snomedEditionUriWithoutVersionDateIsKeptWhole() {
+        final String edition = "http://snomed.info/sct/900000000000207008";
+        final List<org.hl7.fhir.instance.model.api.IBaseCoding> codings = List.of(
+                new org.hl7.fhir.dstu3.model.Coding("http://snomed.info/sct", "38341003", "Hypertension")
+                        .setVersion(edition),
+                new Coding("http://snomed.info/sct", "38341003", "Hypertension").setVersion(edition),
+                new org.hl7.fhir.r4b.model.Coding("http://snomed.info/sct", "38341003", "Hypertension")
+                        .setVersion(edition),
+                new org.hl7.fhir.r5.model.Coding("http://snomed.info/sct", "38341003", "Hypertension")
+                        .setVersion(edition));
+        for (final org.hl7.fhir.instance.model.api.IBaseCoding coding : codings) {
+            final JsonObject localFlat = new JsonObject();
+            populator.setOpenEhrValue(null, "test/diagnosis", coding, FhirConnectConst.DV_CODED_TEXT, false,
+                                      localFlat, null, null);
+            Assert.assertEquals(coding.getClass().getName(),
+                                "http://snomed.info/sct (" + edition + ")",
+                                localFlat.get("test/diagnosis|terminology").getAsString());
+        }
+    }
+
+    /**
+     * A SNOMED version with {@code /version/<date>} keeps only the date.
+     */
+    @Test
+    public void snomedVersionUriKeepsOnlyTheDate() {
+        final JsonObject localFlat = new JsonObject();
+        populator.setOpenEhrValue(null, "test/diagnosis",
+                                  new Coding("http://snomed.info/sct", "38341003", "Hypertension")
+                                          .setVersion("http://snomed.info/sct/900000000000207008/version/20240101"),
+                                  FhirConnectConst.DV_CODED_TEXT, false, localFlat, null, null);
+        Assert.assertEquals("http://snomed.info/sct (20240101)",
+                            localFlat.get("test/diagnosis|terminology").getAsString());
+    }
+
+    /**
      * A DV_IDENTIFIER whose |type and |assigner carried no system of their own gets the
      * {@code http://openehr.org/identifier/...} placeholder on the way out (see IdentifierParser).
      * That placeholder means "no real system" and must not surface in the openEHR value on the way
