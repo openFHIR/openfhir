@@ -166,13 +166,91 @@ public class AqlToFlatPathConverterTest {
     }
 
     // -----------------------------------------------------------------------------------------------------------------
-    // Segment absent under the matched parent but present elsewhere in the template
+    // Each segment is a child of the node matched before it: a path does not skip levels
     // -----------------------------------------------------------------------------------------------------------------
 
-    private static final String IPS_PROBLEM_QUALIFIER =
+    private static final String IPS_PROBLEM_DIAGNOSIS =
             "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='Problem List']"
-                    + "/items[openEHR-EHR-EVALUATION.problem_diagnosis.v1]/data[at0001]"
-                    + "/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]";
+                    + "/items[openEHR-EHR-EVALUATION.problem_diagnosis.v1]";
+
+    private static final String IPS_PROBLEM_QUALIFIER =
+            IPS_PROBLEM_DIAGNOSIS + "/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]";
+
+    @Test
+    public void ips_segmentSkippingALevel_isUnresolved() {
+        final WebTemplate wt = loadWebTemplate("/ips/International Patient Summary.opt");
+
+        // the problem qualifier is below the diagnosis' data[at0001], not a child of the diagnosis itself
+        final Result result = converter.convert(
+                IPS_PROBLEM_DIAGNOSIS + "/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]", wt);
+
+        Assert.assertFalse(result.valid());
+        Assert.assertEquals("items[openEHR-EHR-CLUSTER.problem_qualifier.v2]", result.unresolvedSegment());
+        Assert.assertNull(result.rmType());
+        Assert.assertFalse(result.flatPath(), result.flatPath().contains("problem_diagnosis_qualifier"));
+    }
+
+    @Test
+    public void growthChart_firstSegmentNotAChildOfTheArchetype_isUnresolved() {
+        final WebTemplate wt = loadWebTemplate("/growth_chart/Growth chart.opt");
+
+        // events[at0003] is below the archetype's data[at0002], not a child of the archetype root
+        final Result result = converter.convert(
+                "openEHR-EHR-OBSERVATION.body_weight.v2/events[at0003]/data[at0001]/items[at0004]", wt);
+
+        Assert.assertFalse(result.valid());
+        Assert.assertEquals("events[at0003]", result.unresolvedSegment());
+        Assert.assertEquals("growth_chart/body_weight", result.flatPath());
+    }
+
+    @Test
+    public void ips_firstSegmentNotAChildOfTheComposition_isUnresolved() {
+        final WebTemplate wt = loadWebTemplate("/ips/International Patient Summary.opt");
+
+        // the diagnosis is inside a section, not a child of the composition
+        final Result result = converter.convert(
+                "$composition/items[openEHR-EHR-EVALUATION.problem_diagnosis.v1]/data[at0001]", wt);
+
+        Assert.assertFalse(result.valid());
+        Assert.assertEquals("items[openEHR-EHR-EVALUATION.problem_diagnosis.v1]", result.unresolvedSegment());
+    }
+
+    @Test
+    public void ips_childStep_staysInItsOwnSection() {
+        final WebTemplate wt = loadWebTemplate("/ips/International Patient Summary.opt");
+
+        // the same exclusion archetype is in several sections; without name predicates their AQL paths are equal
+        final Result result = converter.convert(
+                "$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='Allergies and Intolerances']"
+                        + "/items[openEHR-EHR-EVALUATION.exclusion_global.v1]/data[at0001]/items[at0002]", wt);
+
+        Assert.assertTrue(result.valid());
+        Assert.assertEquals(
+                "international_patient_summary/allergies_and_intolerances/exclusion_-_global"
+                        + "/global_exclusion_of_adverse_reactions", result.flatPath());
+    }
+
+    @Test
+    public void doubleSlash_isUnresolved() {
+        final WebTemplate wt = loadWebTemplate("/growth_chart/Growth chart.opt");
+
+        // '//' is not an openEHR path step; it is not read as '/'
+        final Result result = converter.convert(
+                "openEHR-EHR-OBSERVATION.body_weight.v2/data[at0002]//events[at0003]/time", wt);
+
+        Assert.assertFalse(result.valid());
+        Assert.assertEquals("//", result.unresolvedSegment());
+        Assert.assertNull(result.rmType());
+    }
+
+    @Test
+    public void doubleSlash_insidePredicate_isNotAStep() {
+        Assert.assertArrayEquals(new String[]{"items[at0001 and name/value='http://example.org/x']", "value"},
+                                 AqlToFlatPathConverter.splitPath(
+                                         "items[at0001 and name/value='http://example.org/x']/value"));
+        Assert.assertFalse(AqlToFlatPathConverter.containsDoubleSlash(
+                "items[at0001 and name/value='http://example.org/x']/value"));
+    }
 
     @Test
     public void ips_segmentNotUnderParent_isUnresolved() {
@@ -198,6 +276,74 @@ public class AqlToFlatPathConverterTest {
         Assert.assertTrue(result.valid());
         Assert.assertNull(result.unresolvedSegment());
         Assert.assertTrue(result.flatPath(), result.flatPath().contains("/problem_diagnosis_qualifier/"));
+    }
+
+    @Test
+    public void firstStep_ofSeveralMatchingChildren_isTheFirstInTemplateOrder() {
+        final WebTemplate wt = loadWebTemplate("/ips/International Patient Summary.opt");
+
+        // without a name, the step matches every IPS section; the first in the template is the Problem List
+        final Result result = converter.convert("$composition/content[openEHR-EHR-SECTION.adhoc.v1]", wt);
+
+        Assert.assertEquals("international_patient_summary/problem_list", result.flatPath());
+        Assert.assertEquals("/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='Problem List']",
+                            result.node().getAqlPath(true));
+    }
+
+    // -----------------------------------------------------------------------------------------------------------------
+    // An RM attribute that is not a child step falls back to a same-named node
+    // -----------------------------------------------------------------------------------------------------------------
+
+    @Test
+    public void rmAttribute_childOfTheArchetype() {
+        assertConversion(loadWebTemplate("/kds/vitalstatus/KDS_Vitalstatus.opt"),
+                         "openEHR-EHR-EVALUATION.vital_status.v1/links",
+                         "kds_vitalstatus/vitalstatus/links[n]", "LINK", true);
+    }
+
+    @Test
+    public void rmAttribute_childOfTheComposition() {
+        assertConversion(loadWebTemplate("/blood_pressure/Blood Pressure.opt"),
+                         "$composition/feeder_audit",
+                         "blood_pressure/feeder_audit", "FEEDER_AUDIT", true);
+    }
+
+    @Test
+    public void compositionContext_startTime() {
+        final Result result = converter.convert("$composition/context/start_time",
+                                                loadWebTemplate("/kds/todesursache/KDS_Todesursache.opt"));
+
+        Assert.assertTrue(result.valid());
+        Assert.assertEquals("kds_todesursache/context/start_time", result.flatPath());
+        Assert.assertEquals("DV_DATE_TIME", result.rmType());
+        Assert.assertEquals("/context/start_time", result.node().getAqlPath(true));
+    }
+
+    @Test
+    public void rmAttribute_notBelowItsParent_fallsBackToTheFirstOneInTheTemplate() {
+        final Result result = converter.convert("$composition/context/start_time/null_flavour",
+                                                loadWebTemplate("/kds/todesursache/KDS_Todesursache.opt"));
+
+        // start_time has no null_flavour node; the first one in the template carries its RM type
+        Assert.assertTrue(result.valid());
+        Assert.assertEquals("kds_todesursache/context/start_time/null_flavour", result.flatPath());
+        Assert.assertEquals("DV_CODED_TEXT", result.rmType());
+        Assert.assertEquals("/context/other_context[at0001]/items[at0002]/null_flavour",
+                            result.node().getAqlPath(true));
+    }
+
+    @Test
+    public void rmAttribute_belowItsParent_isTakenBeforeOneElsewhere() {
+        final Result result = converter.convert(
+                "openEHR-EHR-OBSERVATION.blood_pressure.v2/data[at0001]/events[at1042]/null_flavour",
+                loadWebTemplate("/blood_pressure/Blood Pressure.opt"));
+
+        // the most direct null_flavour below the 24 hour average event, not the first one of the archetype (which
+        // is below the any_event event, events[at0006])
+        Assert.assertEquals("blood_pressure/blood_pressure/a24_hour_average/null_flavour", result.flatPath());
+        Assert.assertEquals("/content[openEHR-EHR-OBSERVATION.blood_pressure.v2]/data[at0001]/events[at1042]"
+                                    + "/data[at0003]/items[at0004]/null_flavour",
+                            result.node().getAqlPath(true));
     }
 
     // -----------------------------------------------------------------------------------------------------------------

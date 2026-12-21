@@ -179,6 +179,7 @@ public class HelpersCreator {
         final List<String> hierarchyIssues = new ArrayList<>();
         final String hierarchySplitFlatPath = getHierarchySplitFlatPath(fhirConnectModel, webTemplate, fullSlotPath,
                 parentHelper, hierarchyIssues);
+        boolean preprocessorConditionReported = false;
 
         for (final Mapping mapping : mappings) {
             final MappingHelper mappingHelper = new MappingHelper();
@@ -235,16 +236,32 @@ public class HelpersCreator {
                             mappingHelper.getFullOpenEhrPath(),
                             flatPathResult.unresolvedSegment()));
                 }
+                final List<UnresolvedPath> preprocessorUnresolved = new ArrayList<>();
                 mappingHelper.setPreprocessorOpenEhrCondition(
                         handlePreprocessorOpenEhrCondition(fhirConnectModel,
                                 webTemplate,
-                                fullSlotPath));
+                                fullSlotPath,
+                                preprocessorUnresolved));
+                if (!preprocessorUnresolved.isEmpty()) {
+                    // the condition can't be evaluated against the template, so none of the model's mappings apply
+                    mappingHelper.setOpenEhrPathUnresolved(true);
+                    // it belongs to the model mapper as a whole: reported once, on its first helper
+                    if (!preprocessorConditionReported
+                            && (parentHelper == null || !parentHelper.isOpenEhrPathUnresolved())) {
+                        final UnresolvedPath unresolved = preprocessorUnresolved.get(0);
+                        constructionIssue(mappingHelper, String.format(
+                                "Preprocessor openEHR condition of model mapper '%s': path '%s' does not exist in the "
+                                        + "template ('%s' not found); the mappings of the model mapper are skipped.",
+                                modelName(fhirConnectModel), unresolved.path(), unresolved.segment()));
+                    }
+                    preprocessorConditionReported = true;
+                }
             }
 
             // Set conditions with amended paths
             setConditions(mappingHelper, mapping, fhirDataType,
                     fhirConnectModel.getSpec().getOpenEhrConfig().getArchetype(), parentHelper, fullSlotPath,
-                    fullFhirSlotPath, webTemplate);
+                    fullFhirSlotPath, webTemplate, modelName(fhirConnectModel));
 
             mappingHelper.setUnidirectional(resolveUnidirectional(mapping, fhirConnectModel));
 
@@ -459,7 +476,8 @@ public class HelpersCreator {
 
     private Condition handlePreprocessorOpenEhrCondition(final FhirConnectModel fhirConnectModel,
                                                          final WebTemplate webTemplate,
-                                                         final String fullSlotPath) {
+                                                         final String fullSlotPath,
+                                                         final List<UnresolvedPath> unresolved) {
         final Preprocessor preprocessor = fhirConnectModel.getPreprocessor();
         if (preprocessor == null || preprocessor.getOpenehrCondition() == null) {
             return null;
@@ -471,7 +489,8 @@ public class HelpersCreator {
                 fullSlotPath,
                 false,
                 null,
-                webTemplate);
+                webTemplate,
+                unresolved);
     }
 
     private List<Condition> handlePreprocessorFhirConditions(final FhirConnectModel fhirConnectModel,
@@ -568,7 +587,8 @@ public class HelpersCreator {
                                final MappingHelper parentHelper,
                                final String fullSlotPath,
                                final String fullFhirSlotPath,
-                               final WebTemplate webTemplate) {
+                               final WebTemplate webTemplate,
+                               final String modelName) {
         // Amend FHIR condition
         if (mapping.getFhirCondition() != null) {
 
@@ -583,11 +603,26 @@ public class HelpersCreator {
 
         // Amend OpenEHR condition
         if (mapping.getOpenehrCondition() != null) {
+            final List<UnresolvedPath> unresolved = new ArrayList<>();
             final Condition amendedOpenEhrCondition = amendCondition(mapping.getOpenehrCondition(),
                     coreResource, coreArchetype,
                     parentHelper, fullSlotPath, false,
-                    null, webTemplate);
+                    null, webTemplate, unresolved);
             mappingHelper.setOpenEhrConditions(List.of(amendedOpenEhrCondition));
+            if (!unresolved.isEmpty()) {
+                // never evaluated against another key: the mapping it guards is skipped, as for its own path; one
+                // that is skipped already (its path, its parent's or the preprocessor's) is not reported again
+                final boolean skippedAlready = mappingHelper.isOpenEhrPathUnresolved()
+                        || (parentHelper != null && parentHelper.isOpenEhrPathUnresolved());
+                mappingHelper.setOpenEhrPathUnresolved(true);
+                if (!skippedAlready) {
+                    unresolved.forEach(path -> constructionIssue(mappingHelper, String.format(
+                            "Mapping '%s' of model mapper '%s': openEHR condition path '%s' does not exist in the "
+                                    + "template ('%s' not found); the mapping is skipped.",
+                            mapping.getName(), modelName, path.path(),
+                            path.segment())));
+                }
+            }
         }
     }
 
@@ -650,13 +685,19 @@ public class HelpersCreator {
     private String conditionAttributeFlatPath(final String targetRoot,
                                               final AqlToFlatPathConverter.Result rootResult,
                                               final String targetAttribute,
-                                              final WebTemplate webTemplate) {
+                                              final WebTemplate webTemplate,
+                                              final List<UnresolvedPath> unresolved) {
         if (targetAttribute.startsWith("|")) {
             return targetAttribute;
         }
-        final String combined = targetRoot + "/" + targetAttribute;
+        // relative to the targetRoot, like a followedBy path
+        final String combined = joinOpenEhrPath(targetRoot, targetAttribute);
         final AqlToFlatPathConverter.AttributeResult resolved =
                 aqlToFlatPathConverter.resolveAttribute(combined, null, webTemplate);
+        if (resolved != null && resolved.unresolvedSegment() != null && unresolved != null) {
+            // the holder is not in the template, or its data value has no such attribute
+            unresolved.add(new UnresolvedPath(combined, resolved.unresolvedSegment()));
+        }
         if (resolved != null && resolved.attribute() != null && resolved.unresolvedSegment() == null) {
             final String relative = resolved.flatPath().equals(rootResult.flatPath())
                     ? ""
@@ -678,6 +719,10 @@ public class HelpersCreator {
             return "|" + anyTypes.flatAttribute();
         }
         final AqlToFlatPathConverter.Result attrResult = aqlToFlatPathConverter.convert(combined, webTemplate);
+        if (attrResult.unresolvedSegment() != null && unresolved != null
+                && (resolved == null || resolved.unresolvedSegment() == null)) {
+            unresolved.add(new UnresolvedPath(combined, attrResult.unresolvedSegment()));
+        }
         return attrResult.flatPath().replace(rootResult.flatPath() + "/", "");
     }
 
@@ -689,6 +734,24 @@ public class HelpersCreator {
                              final boolean isFhirCondition,
                              final String fullFhirSlotPath,
                              final WebTemplate webTemplate) {
+        return amendCondition(originalCondition, coreResource, coreArchetype, parentHelper, fullSlotPath,
+                              isFhirCondition, fullFhirSlotPath, webTemplate, null);
+    }
+
+    /**
+     * As {@link #amendCondition(Condition, String, String, MappingHelper, String, boolean, String, WebTemplate)},
+     * adding to {@code unresolved} (when given) every openEHR path of the condition, its targetRoot or a
+     * targetRoot + targetAttribute, that is not in the template.
+     */
+    Condition amendCondition(final Condition originalCondition,
+                             final String coreResource,
+                             final String coreArchetype,
+                             final MappingHelper parentHelper,
+                             final String fullSlotPath,
+                             final boolean isFhirCondition,
+                             final String fullFhirSlotPath,
+                             final WebTemplate webTemplate,
+                             final List<UnresolvedPath> unresolved) {
         final Condition amendedCondition = originalCondition.copy();
 
         final String amendedTargetRoot;
@@ -708,6 +771,9 @@ public class HelpersCreator {
                 final AqlToFlatPathConverter.Result rootResult =
                         aqlToFlatPathConverter.convert(amendedTargetRoot, webTemplate);
                 amendedCondition.setTargetRootFlatPath(rootResult.flatPath());
+                if (rootResult.unresolvedSegment() != null && unresolved != null) {
+                    unresolved.add(new UnresolvedPath(amendedTargetRoot, rootResult.unresolvedSegment()));
+                }
 
                 // may legitimately be null on an attribute-less condition; FhirConditionEvaluator
                 // treats that as a no-op condition, so amending must tolerate it too
@@ -717,8 +783,10 @@ public class HelpersCreator {
                     if (!StringUtils.isNotBlank(targetAttribute)) {
                         continue;
                     }
+                    // below a targetRoot that is not in the template, only the root is reported
                     amendedCondition.getTargetAttributesFlatPath().add(
-                            conditionAttributeFlatPath(amendedTargetRoot, rootResult, targetAttribute, webTemplate));
+                            conditionAttributeFlatPath(amendedTargetRoot, rootResult, targetAttribute, webTemplate,
+                                                       rootResult.unresolvedSegment() == null ? unresolved : null));
                 }
             }
         }
@@ -756,9 +824,23 @@ public class HelpersCreator {
             if (StringUtils.isEmpty(openEhrPathWithoutReference)) {
                 return parentHelper.getFullOpenEhrPath(); // so there's no trailing slash
             }
-            return String.format("%s/%s", parentHelper.getFullOpenEhrPath(), openEhrPathWithoutReference);
+            return joinOpenEhrPath(parentHelper.getFullOpenEhrPath(), openEhrPathWithoutReference);
         }
         return fallback;
+    }
+
+    /**
+     * {@code parent + "/" + child} with a single '/' between them: a parent written with a trailing '/' or a
+     * relative path written with a leading one ({@code /items[...]}, {@code $reference/items[...]}) does not make a
+     * '//', which is no openEHR path step.
+     */
+    static String joinOpenEhrPath(final String parent, final String child) {
+        return StringUtils.removeEnd(parent, "/") + "/" + StringUtils.removeStart(child, "/");
+    }
+
+    /** An openEHR path that is not in the template, and the step of it that was not found. */
+    record UnresolvedPath(String path, String segment) {
+
     }
 
     String getRelativeFhirPath(final String coreResource,

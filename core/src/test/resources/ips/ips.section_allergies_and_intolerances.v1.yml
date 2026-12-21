@@ -78,7 +78,7 @@ mappings:
               - name: "code"
                 with:
                   fhir: "display"
-                  openehr: "data[at0001]/items[at0005]"
+                  openehr: "items[openEHR-EHR-EVALUATION.absence.v2]/data[at0001]/items[at0005]"
               - name: "manualEmptyResonCoding"
                 with:
                   fhir: "$fhirRoot"
@@ -122,7 +122,7 @@ mappings:
               - name: "code"
                 with:
                   fhir: "display"
-                  openehr: "data[at0001]/items[at0002]"
+                  openehr: "items[openEHR-EHR-EVALUATION.exclusion_global.v1]/data[at0001]/items[at0002]"
               - name: "manualEmptyResonCoding"
                 with:
                   fhir: "$fhirRoot"

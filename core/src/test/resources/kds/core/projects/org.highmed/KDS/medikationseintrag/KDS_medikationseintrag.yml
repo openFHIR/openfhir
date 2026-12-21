@@ -60,7 +60,7 @@ mappings:
         - name: "medicationReferenceKds"
           with:
             fhir: "$fhirRoot"
-            openehr: "data[at0003]/items[openEHR-EHR-CLUSTER.medication.v2]"
+            openehr: "data[at0001]/events[at0002]/data[at0003]/items[openEHR-EHR-CLUSTER.medication.v2]"
           slotArchetype: "CLUSTER.medication.v2"
 
   - name: "medicationCode"

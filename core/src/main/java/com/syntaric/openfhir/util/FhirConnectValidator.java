@@ -8,8 +8,12 @@ import com.github.fge.jsonschema.main.JsonSchema;
 import com.github.fge.jsonschema.main.JsonSchemaFactory;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
 import com.syntaric.openfhir.fc.FhirConnectConst;
+import com.syntaric.openfhir.fc.schema.model.Condition;
 import com.syntaric.openfhir.fc.schema.model.FhirConnectModel;
+import com.syntaric.openfhir.fc.schema.model.Manual;
 import com.syntaric.openfhir.fc.schema.model.Mapping;
+import com.syntaric.openfhir.fc.schema.model.Preprocessor;
+import com.syntaric.openfhir.mapping.helpers.AqlToFlatPathConverter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -75,7 +79,70 @@ public class FhirConnectValidator {
 
         validateSlotContexts(modelMapper.getMappings(), errors);
 
+        validatePreprocessorOpenEhrPaths(modelMapper.getPreprocessor(), errors);
+        validateOpenEhrPaths(modelMapper.getMappings(), errors);
+
         return errors;
+    }
+
+    private void validatePreprocessorOpenEhrPaths(final Preprocessor preprocessor, final List<String> errors) {
+        if (preprocessor == null) {
+            return;
+        }
+        if (preprocessor.getHierarchy() != null && preprocessor.getHierarchy().getWith() != null) {
+            validateOpenEhrPath("Preprocessor hierarchy", preprocessor.getHierarchy().getWith().getOpenehr(), errors);
+        }
+        validateOpenEhrConditionPaths("Preprocessor", preprocessor.getOpenehrCondition(), errors);
+    }
+
+    /**
+     * FHIRConnect openEHR paths are child steps separated by a single '/' (FollowedBy, "Path construction"); '//' is
+     * no step, so a path that has one is rejected rather than read as '/'.
+     */
+    private void validateOpenEhrPaths(final List<Mapping> mappings, final List<String> errors) {
+        if (mappings == null) {
+            return;
+        }
+        for (final Mapping mapping : mappings) {
+            final String where = String.format("Mapping '%s'", mapping.getName());
+            if (mapping.getWith() != null) {
+                validateOpenEhrPath(where, mapping.getWith().getOpenehr(), errors);
+            }
+            validateOpenEhrConditionPaths(where, mapping.getOpenehrCondition(), errors);
+            if (mapping.getManual() != null) {
+                for (final Manual manual : mapping.getManual()) {
+                    if (manual.getOpenehr() != null) {
+                        manual.getOpenehr().forEach(entry -> validateOpenEhrPath(where, entry.getPath(), errors));
+                    }
+                    validateOpenEhrConditionPaths(where, manual.getOpenehrCondition(), errors);
+                }
+            }
+            if (mapping.getFollowedBy() != null) {
+                validateOpenEhrPaths(mapping.getFollowedBy().getMappings(), errors);
+            }
+            if (mapping.getReference() != null) {
+                validateOpenEhrPaths(mapping.getReference().getMappings(), errors);
+            }
+        }
+    }
+
+    private void validateOpenEhrConditionPaths(final String where, final Condition condition,
+                                               final List<String> errors) {
+        if (condition == null) {
+            return;
+        }
+        validateOpenEhrPath(where, condition.getTargetRoot(), errors);
+        if (condition.getTargetAttributes() != null) {
+            condition.getTargetAttributes().forEach(attribute -> validateOpenEhrPath(where, attribute, errors));
+        }
+    }
+
+    private void validateOpenEhrPath(final String where, final String path, final List<String> errors) {
+        if (path != null && AqlToFlatPathConverter.containsDoubleSlash(path)) {
+            errors.add(String.format(
+                    "%s: openEHR path '%s' contains '//'; the steps of an openEHR path are separated by a single '/'.",
+                    where, path));
+        }
     }
 
     private void validateSlotContexts(final List<Mapping> mappings, final List<String> errors) {

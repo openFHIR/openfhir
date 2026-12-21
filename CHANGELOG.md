@@ -53,6 +53,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `prepareJoinedModels(Context)` is removed (use `loadJoinedModels(FhirConnectContext)`). Call
   `initMappingCache(FhirConnectContext, MappingIssueCollector)` instead; it rejects a `null` collector. A subclass
   that overrides or calls the one-argument method still compiles
+- **May break mappings that worked before.** openEHR paths are resolved child by child: each step must be a child
+  of the node before it (the first one of the archetype root or, for `$composition/...`, of the composition). A step
+  with a node predicate (`items[at0004]`) no longer matches a deeper descendant or a same-named node elsewhere in the
+  template. A path that skips a level now resolves to nothing, where it used to resolve, sometimes to the wrong node.
+  The mapping is skipped, with the warning (logged and returned as a mapping issue)
+  `Mapping '<name>' of model mapper '<model>': openEHR path '<path>' does not exist in the template ('<step>' not
+  found); the mapping is skipped.` For example, in the FHIRConnect mapping library's `KDS_medikationseintrag.yml`
+  (line 62), `medicationReferenceKds` under the top-level `$reference` is
+  `data[at0003]/items[openEHR-EHR-CLUSTER.medication.v2]`, so the contained Medication is no longer produced; and
+  `items[at0142]`, `items[at0150]` and `items[at0003]`, which the template has only inside a nested
+  `CLUSTER.medication.v2`, are skipped where a mapping writes them directly under the outer one. Fix: write every
+  step from the archetype root, here `data[at0001]/events[at0002]/data[at0003]/items[...]`, and every nested
+  cluster. Bare RM attributes the template does not model (`null_flavour`, `links`, ...) still resolve
+- An openEHR condition (of a mapping or of the preprocessor) whose `targetRoot` or `targetRoot` + `targetAttribute`
+  is not in the template is no longer evaluated against the root's own value. The mapping it guards (for a
+  preprocessor condition, every mapping of the model mapper) is skipped, with a warning like the one above
+  (`openEHR condition path '<path>' does not exist in the template ...`)
+- `//` in an openEHR path is no longer read as `/`. A model mapper is rejected on upload when `//` (outside a
+  predicate) appears in an `openehr` path, an openEHR condition's `targetRoot`/`targetAttribute(s)`, a manual
+  `openehr` path or a preprocessor hierarchy path. One already stored is reported as unresolved. A relative path
+  that starts with a single `/` (`/items[at0003]`, `$reference/items[...]`) is still joined to its parent with one
+  `/`, as is a parent that ends with one
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently
