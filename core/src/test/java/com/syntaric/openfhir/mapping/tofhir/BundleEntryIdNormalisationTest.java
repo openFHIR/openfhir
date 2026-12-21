@@ -1,12 +1,16 @@
 package com.syntaric.openfhir.mapping.tofhir;
 
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
+import com.syntaric.openfhir.operations.MappingCallContext;
+import com.syntaric.openfhir.operations.ProvenanceGenerator;
 import com.syntaric.openfhir.producers.FhirContextRegistry;
 import com.syntaric.openfhir.util.OpenFhirTestUtility;
 import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Observation;
 import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.Provenance;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -63,20 +67,149 @@ public class BundleEntryIdNormalisationTest {
         }
     }
 
-    /** Transaction and batch entries are addressed by request.url; a fullUrl there means something else. */
+    /**
+     * {@code #<uuid>} is never a legal id, and a {@code urn:uuid:} fullUrl is allowed in a transaction or batch
+     * too, so engine-made entries are normalised there exactly as in any other Bundle. The normalisation itself
+     * leaves {@code entry.request} alone, which is checked with hoisting off only: hoisting rebuilds the Bundle
+     * and drops {@code request} (a separate, known issue). The {@code Provenance.target} that {@code $tofhir}
+     * writes follows the entry to its fullUrl.
+     */
     @Test
-    public void transactionAndBatchBundlesAreNotTouched() {
+    public void transactionAndBatchEntriesGetALegalIdAndAUrnUuidFullUrl_r4() {
         for (final Bundle.BundleType type : List.of(Bundle.BundleType.TRANSACTION, Bundle.BundleType.BATCH)) {
-            final String internalId = "#" + UUID.randomUUID();
-            final Bundle bundle = new Bundle();
-            bundle.setType(type);
-            bundle.addEntry().setResource(new Patient().setId(internalId));
+            for (final boolean hoisting : List.of(true, false)) {
+                final String uuid = UUID.randomUUID().toString();
+                final Bundle bundle = new Bundle();
+                bundle.setType(type);
+                bundle.addEntry().setResource(new Patient().setId("#" + uuid))
+                        .getRequest().setMethod(Bundle.HTTPVerb.POST).setUrl("Patient");
 
-            final Bundle out = (Bundle) processor(false).postProcess(bundle, context("R4"), List.of(), null);
+                final Bundle out = (Bundle) processor(hoisting).postProcess(bundle, context("R4"), List.of(), null);
 
-            Assert.assertEquals(type + " entry id", internalId,
-                                out.getEntryFirstRep().getResource().getIdElement().getValue());
-            Assert.assertNull(type + " entry fullUrl", out.getEntryFirstRep().getFullUrl());
+                final String label = type + ", hoisting " + hoisting;
+                final Bundle.BundleEntryComponent entry = out.getEntryFirstRep();
+                Assert.assertEquals(label, type, out.getType());
+                Assert.assertEquals(label, uuid, entry.getResource().getIdElement().getValue());
+                Assert.assertEquals(label, "urn:uuid:" + uuid, entry.getFullUrl());
+                if (!hoisting) {
+                    Assert.assertEquals(label, Bundle.HTTPVerb.POST, entry.getRequest().getMethod());
+                    Assert.assertEquals(label, "Patient", entry.getRequest().getUrl());
+                }
+
+                final Provenance provenance = new ProvenanceGenerator("Device/openfhir-engine", "openFHIR engine")
+                        .generate(out, MappingCallContext.empty(), null);
+                Assert.assertEquals(label, "urn:uuid:" + uuid, provenance.getTargetFirstRep().getReference());
+            }
+        }
+    }
+
+    /** A reference to a hoisted resource points at that entry's fullUrl in a transaction as in a collection. */
+    @Test
+    public void transactionEntriesReferenceEachOtherByFullUrl() {
+        final String observationId = UUID.randomUUID().toString();
+        final Observation observation = new Observation();
+        observation.setId("#" + observationId);
+        observation.getSubject().setResource(new Patient().addName(new HumanName().setFamily("Doe")));
+        final Bundle bundle = new Bundle();
+        bundle.setType(Bundle.BundleType.TRANSACTION);
+        bundle.addEntry().setResource(observation);
+
+        final Bundle out = (Bundle) processor(true).postProcess(bundle, context("R4"), List.of(), null);
+
+        Assert.assertEquals(2, out.getEntry().size());
+        final Bundle.BundleEntryComponent observationEntry = out.getEntry().get(0);
+        final Bundle.BundleEntryComponent patientEntry = out.getEntry().get(1);
+        Assert.assertEquals(observationId, observationEntry.getResource().getIdElement().getValue());
+        Assert.assertEquals("urn:uuid:" + observationId, observationEntry.getFullUrl());
+        Assert.assertTrue(patientEntry.getFullUrl(), patientEntry.getFullUrl().startsWith("urn:uuid:"));
+        Assert.assertEquals(patientEntry.getFullUrl(),
+                            ((Observation) observationEntry.getResource()).getSubject().getReference());
+    }
+
+    @Test
+    public void transactionAndBatchEntriesGetALegalIdAndAUrnUuidFullUrl_stu3() {
+        for (final org.hl7.fhir.dstu3.model.Bundle.BundleType type
+                : List.of(org.hl7.fhir.dstu3.model.Bundle.BundleType.TRANSACTION,
+                          org.hl7.fhir.dstu3.model.Bundle.BundleType.BATCH)) {
+            for (final boolean hoisting : List.of(true, false)) {
+                final String uuid = UUID.randomUUID().toString();
+                final org.hl7.fhir.dstu3.model.Bundle bundle = new org.hl7.fhir.dstu3.model.Bundle();
+                bundle.setType(type);
+                bundle.addEntry().setResource(new org.hl7.fhir.dstu3.model.Patient().setId("#" + uuid))
+                        .getRequest().setMethod(org.hl7.fhir.dstu3.model.Bundle.HTTPVerb.POST).setUrl("Patient");
+
+                final org.hl7.fhir.dstu3.model.Bundle out = (org.hl7.fhir.dstu3.model.Bundle) processor(hoisting)
+                        .postProcess(bundle, context("STU3"), List.of(), null);
+
+                final String label = type + ", hoisting " + hoisting;
+                final org.hl7.fhir.dstu3.model.Bundle.BundleEntryComponent entry = out.getEntryFirstRep();
+                Assert.assertEquals(label, type, out.getType());
+                Assert.assertEquals(label, uuid, entry.getResource().getIdElement().getValue());
+                Assert.assertEquals(label, "urn:uuid:" + uuid, entry.getFullUrl());
+                if (!hoisting) {
+                    Assert.assertEquals(label, org.hl7.fhir.dstu3.model.Bundle.HTTPVerb.POST,
+                                        entry.getRequest().getMethod());
+                    Assert.assertEquals(label, "Patient", entry.getRequest().getUrl());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void transactionAndBatchEntriesGetALegalIdAndAUrnUuidFullUrl_r4b() {
+        for (final org.hl7.fhir.r4b.model.Bundle.BundleType type
+                : List.of(org.hl7.fhir.r4b.model.Bundle.BundleType.TRANSACTION,
+                          org.hl7.fhir.r4b.model.Bundle.BundleType.BATCH)) {
+            for (final boolean hoisting : List.of(true, false)) {
+                final String uuid = UUID.randomUUID().toString();
+                final org.hl7.fhir.r4b.model.Bundle bundle = new org.hl7.fhir.r4b.model.Bundle();
+                bundle.setType(type);
+                bundle.addEntry().setResource(new org.hl7.fhir.r4b.model.Patient().setId("#" + uuid))
+                        .getRequest().setMethod(org.hl7.fhir.r4b.model.Bundle.HTTPVerb.POST).setUrl("Patient");
+
+                final org.hl7.fhir.r4b.model.Bundle out = (org.hl7.fhir.r4b.model.Bundle) processor(hoisting)
+                        .postProcess(bundle, context("R4B"), List.of(), null);
+
+                final String label = type + ", hoisting " + hoisting;
+                final org.hl7.fhir.r4b.model.Bundle.BundleEntryComponent entry = out.getEntryFirstRep();
+                Assert.assertEquals(label, type, out.getType());
+                Assert.assertEquals(label, uuid, entry.getResource().getIdElement().getValue());
+                Assert.assertEquals(label, "urn:uuid:" + uuid, entry.getFullUrl());
+                if (!hoisting) {
+                    Assert.assertEquals(label, org.hl7.fhir.r4b.model.Bundle.HTTPVerb.POST,
+                                        entry.getRequest().getMethod());
+                    Assert.assertEquals(label, "Patient", entry.getRequest().getUrl());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void transactionAndBatchEntriesGetALegalIdAndAUrnUuidFullUrl_r5() {
+        for (final org.hl7.fhir.r5.model.Bundle.BundleType type
+                : List.of(org.hl7.fhir.r5.model.Bundle.BundleType.TRANSACTION,
+                          org.hl7.fhir.r5.model.Bundle.BundleType.BATCH)) {
+            for (final boolean hoisting : List.of(true, false)) {
+                final String uuid = UUID.randomUUID().toString();
+                final org.hl7.fhir.r5.model.Bundle bundle = new org.hl7.fhir.r5.model.Bundle();
+                bundle.setType(type);
+                bundle.addEntry().setResource(new org.hl7.fhir.r5.model.Patient().setId("#" + uuid))
+                        .getRequest().setMethod(org.hl7.fhir.r5.model.Bundle.HTTPVerb.POST).setUrl("Patient");
+
+                final org.hl7.fhir.r5.model.Bundle out = (org.hl7.fhir.r5.model.Bundle) processor(hoisting)
+                        .postProcess(bundle, context("R5"), List.of(), null);
+
+                final String label = type + ", hoisting " + hoisting;
+                final org.hl7.fhir.r5.model.Bundle.BundleEntryComponent entry = out.getEntryFirstRep();
+                Assert.assertEquals(label, type, out.getType());
+                Assert.assertEquals(label, uuid, entry.getResource().getIdElement().getValue());
+                Assert.assertEquals(label, "urn:uuid:" + uuid, entry.getFullUrl());
+                if (!hoisting) {
+                    Assert.assertEquals(label, org.hl7.fhir.r5.model.Bundle.HTTPVerb.POST,
+                                        entry.getRequest().getMethod());
+                    Assert.assertEquals(label, "Patient", entry.getRequest().getUrl());
+                }
+            }
         }
     }
 
