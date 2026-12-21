@@ -968,7 +968,8 @@ public class OpenEhrPopulator {
         final String version = coding.getVersion();
         if (translatedSystem == null && StringUtils.isNotBlank(version)) {
             String displayVersion;
-            if (version.contains("http://snomed.info/sct")) { // might be ugly but is defined by spec like that.
+            if (version.contains("http://snomed.info/sct") && version.contains("/version/")) {
+                // an edition-and-version URI keeps only its date; an edition-only URI has none and stays whole
                 displayVersion = version.substring(version.lastIndexOf("/version/") + "/version/".length());
             } else {
                 displayVersion = version;

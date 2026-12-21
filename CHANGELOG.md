@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Procedure.performer` or one with only a `display`, wrote `|id_scheme` and `|id_namespace` without an `|id`, which
   the composition could not be built from. Now nothing is written for an empty Reference, only `|name` for a
   display-only one, and for a party with a logical `identifier` that identifier as `|id`
+- to openEHR: a SNOMED `Coding.version` that names only the edition (`http://snomed.info/sct/900000000000207008`,
+  no `/version/<date>`) was garbled in the terminology id (`nomed.info/sct/…`). It is now kept whole
 
 ### Security
 - added `SECURITY.md`: how to report a vulnerability, the supported versions and the release policy. From 3.1.0 on,
