@@ -270,7 +270,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://loinc.org"
                     },
-                    "code_string": "24323-8"
+                    "code_string": "24323-8",
+                    "preferred_term": "Comprehensive metabolic 2000 panel - Serum or Plasma"
                   }
                 },
                 "archetype_node_id": "at0121"

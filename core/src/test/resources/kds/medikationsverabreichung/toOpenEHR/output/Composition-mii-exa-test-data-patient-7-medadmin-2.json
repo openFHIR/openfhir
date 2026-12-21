@@ -243,7 +243,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://fhir.de/CodeSystem/bfarm/atc(2024)"
                     },
-                    "code_string": "R03AC02"
+                    "code_string": "R03AC02",
+                    "preferred_term": "Salbutamol"
                   }
                 },
                 "archetype_node_id": "at0132"
@@ -263,7 +264,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://standardterms.edqm.eu"
                     },
-                    "code_string": "11106000"
+                    "code_string": "11106000",
+                    "preferred_term": "Pressurised inhalation, solution"
                   }
                 },
                 "archetype_node_id": "at0071"
@@ -406,7 +408,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://standardterms.edqm.eu"
                     },
-                    "code_string": "20020000"
+                    "code_string": "20020000",
+                    "preferred_term": "Inhalation use"
                   }
                 },
                 "archetype_node_id": "at0147"

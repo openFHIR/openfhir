@@ -238,7 +238,8 @@
                         "_type": "TERMINOLOGY_ID",
                         "value": "http://loinc.org"
                       },
-                      "code_string": "11502-2"
+                      "code_string": "11502-2",
+                      "preferred_term": "Laboratory report"
                     }
                   },
                   "archetype_node_id": "at0005"
@@ -271,7 +272,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                           },
-                          "code_string": "445295009"
+                          "code_string": "445295009",
+                          "preferred_term": "Blood specimen with edetic acid (specimen)"
                         }
                       },
                       "archetype_node_id": "at0029"
@@ -304,7 +306,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                           },
-                          "code_string": "368208006"
+                          "code_string": "368208006",
+                          "preferred_term": "Left upper arm structure (body structure)"
                         }
                       },
                       "archetype_node_id": "at0087"
@@ -372,7 +375,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                           },
-                          "code_string": "119364003"
+                          "code_string": "119364003",
+                          "preferred_term": "Serum specimen (specimen)"
                         }
                       },
                       "archetype_node_id": "at0029"
@@ -405,7 +409,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                           },
-                          "code_string": "368209003"
+                          "code_string": "368209003",
+                          "preferred_term": "Right upper arm structure (body structure)"
                         }
                       },
                       "archetype_node_id": "at0087"
@@ -473,7 +478,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://loinc.org"
                           },
-                          "code_string": "26464-8"
+                          "code_string": "26464-8",
+                          "preferred_term": "Leukocytes [#/volume] in Blood"
                         }
                       },
                       "archetype_node_id": "at0024"
@@ -506,7 +512,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
                           },
-                          "code_string": "N"
+                          "code_string": "N",
+                          "preferred_term": "Normal"
                         }
                       },
                       "archetype_node_id": "at0004"
@@ -526,7 +533,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                           },
-                          "code_string": "703452004"
+                          "code_string": "703452004",
+                          "preferred_term": "Electrical impedance technique (qualifier value)"
                         }
                       },
                       "archetype_node_id": "at0028"
@@ -607,7 +615,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://loinc.org"
                           },
-                          "code_string": "718-7"
+                          "code_string": "718-7",
+                          "preferred_term": "Hemoglobin [Mass/volume] in Blood"
                         }
                       },
                       "archetype_node_id": "at0024"
@@ -640,7 +649,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
                           },
-                          "code_string": "N"
+                          "code_string": "N",
+                          "preferred_term": "Normal"
                         }
                       },
                       "archetype_node_id": "at0004"
@@ -660,7 +670,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                           },
-                          "code_string": "83561000052101"
+                          "code_string": "83561000052101",
+                          "preferred_term": "Photometry technique (qualifier value)"
                         }
                       },
                       "archetype_node_id": "at0028"
@@ -741,7 +752,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://loinc.org"
                           },
-                          "code_string": "2160-0"
+                          "code_string": "2160-0",
+                          "preferred_term": "Creatinine [Mass/volume] in Serum or Plasma"
                         }
                       },
                       "archetype_node_id": "at0024"
@@ -774,7 +786,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
                           },
-                          "code_string": "N"
+                          "code_string": "N",
+                          "preferred_term": "Normal"
                         }
                       },
                       "archetype_node_id": "at0004"
@@ -794,7 +807,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                           },
-                          "code_string": "83561000052101"
+                          "code_string": "83561000052101",
+                          "preferred_term": "Photometry technique (qualifier value)"
                         }
                       },
                       "archetype_node_id": "at0028"

@@ -243,7 +243,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://fhir.de/CodeSystem/bfarm/atc(2024)"
                     },
-                    "code_string": "C10AA05"
+                    "code_string": "C10AA05",
+                    "preferred_term": "Atorvastatin"
                   }
                 },
                 "archetype_node_id": "at0132"
@@ -263,7 +264,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://standardterms.edqm.eu"
                     },
-                    "code_string": "10221000"
+                    "code_string": "10221000",
+                    "preferred_term": "Film-coated tablet"
                   }
                 },
                 "archetype_node_id": "at0071"
@@ -406,7 +408,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://standardterms.edqm.eu"
                     },
-                    "code_string": "20053000"
+                    "code_string": "20053000",
+                    "preferred_term": "Oral use"
                   }
                 },
                 "archetype_node_id": "at0147"
@@ -426,7 +429,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                     },
-                    "code_string": "74262004"
+                    "code_string": "74262004",
+                    "preferred_term": "Oral cavity structure (body structure)"
                   }
                 },
                 "archetype_node_id": "at0141"

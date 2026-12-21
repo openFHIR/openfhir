@@ -7,6 +7,7 @@ import com.syntaric.openfhir.OpenFhirMappingContext;
 import com.syntaric.openfhir.fc.schema.Spec.Version;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
 import com.syntaric.openfhir.fc.schema.model.Condition;
+import com.syntaric.openfhir.mapping.helpers.CodedTextPreferredTerms;
 import com.syntaric.openfhir.mapping.helpers.HelpersCreator;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.metrics.MappingMetricsLogger;
@@ -95,14 +96,18 @@ public class ToOpenEhr {
                 context.getContext().getTemplate().getId());
         final MappingTimer compositionRmTimer = MappingTimer.start();
 
-        // invoke the actual mapping logic
-        final JsonObject flattenedWithValues = fhirToFlatJsonObject(context, resource, webTemplate, issueCollector);
+        // invoke the actual mapping logic; the flat format has no input for a DV_CODED_TEXT's preferred term, so the
+        // mapping holds those next to the flat json, see CodedTextPreferredTerms
+        final CodedTextPreferredTerms preferredTerms = new CodedTextPreferredTerms();
+        final JsonObject flattenedWithValues = mapToFlat(context, resource, webTemplate, issueCollector,
+                                                         preferredTerms);
 
         // unmarshall flat path to a canonical json format
         final Composition composition = flatJsonUnmarshaller.unmarshal(gson.toJson(flattenedWithValues), webTemplate);
 
         // the unmarshaller inflates sub-hour DV_DURATION components to hours, see FlatDurationComponentFixer
         FlatDurationComponentFixer.fix(composition, flattenedWithValues);
+        preferredTerms.apply(composition, webTemplate, flattenedWithValues, issueCollector);
 
         prePostProcessor.postProcess(composition);
 
@@ -133,6 +138,18 @@ public class ToOpenEhr {
                                            final IAnyResource resource,
                                            final WebTemplate webTemplate,
                                            final MappingIssueCollector issueCollector) {
+        // a DV_CODED_TEXT's preferred term has no place in the flat format; only a Composition carries it
+        return mapToFlat(context, resource, webTemplate, issueCollector, new CodedTextPreferredTerms());
+    }
+
+    /**
+     * The mapping itself, holding the preferred terms of the DV_CODED_TEXTs it writes in {@code preferredTerms}.
+     */
+    private JsonObject mapToFlat(final FhirConnectContext context,
+                                 final IAnyResource resource,
+                                 final WebTemplate webTemplate,
+                                 final MappingIssueCollector issueCollector,
+                                 final CodedTextPreferredTerms preferredTerms) {
         final String templateId = OpenFhirMappingContext.normalizeTemplateId(
                 context.getContext().getTemplate().getId());
 
@@ -208,7 +225,8 @@ public class ToOpenEhr {
                                                     true,
                                                     indexByHierarchyPath,
                                                     fhirVersion,
-                                                    issueCollector);
+                                                    issueCollector,
+                                                    preferredTerms);
                 metricsLogger.record("fhirToFlatJsonObject.mapToOpenEhr",
                         "template=" + templateId + " resources=" + startingResources.size(), mapTimer.elapsedMs());
             }
@@ -226,7 +244,8 @@ public class ToOpenEhr {
                                                 true,
                                                 new HashMap<>(),
                                                 fhirVersion,
-                                                issueCollector);
+                                                issueCollector,
+                                                preferredTerms);
             metricsLogger.record("fhirToFlatJsonObject.mapToOpenEhr",
                     "template=" + templateId + " resources=" + startingResources.size(), mapTimer.elapsedMs());
         }

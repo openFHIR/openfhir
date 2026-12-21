@@ -283,7 +283,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://loinc.org"
                     },
-                    "code_string": "2345-7"
+                    "code_string": "2345-7",
+                    "preferred_term": "Blood Glucose Test"
                   }
                 },
                 "archetype_node_id": "at0121"

@@ -171,7 +171,8 @@
                 "_type" : "TERMINOLOGY_ID",
                 "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
               },
-              "code_string" : "45653009"
+              "code_string" : "45653009",
+              "preferred_term" : "Structure of upper lobe of lung (body structure)"
             }
           },
           "archetype_node_id" : "at0001"

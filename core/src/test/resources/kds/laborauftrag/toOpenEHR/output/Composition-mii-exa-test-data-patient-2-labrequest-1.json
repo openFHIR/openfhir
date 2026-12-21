@@ -270,7 +270,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://loinc.org"
                     },
-                    "code_string": "58410-2"
+                    "code_string": "58410-2",
+                    "preferred_term": "CBC panel - Blood by Automated count"
                   }
                 },
                 "archetype_node_id": "at0121"

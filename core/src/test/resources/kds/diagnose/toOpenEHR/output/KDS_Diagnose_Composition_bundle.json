@@ -217,7 +217,8 @@
                   "_type": "TERMINOLOGY_ID",
                   "value": "http://fhir.de/CodeSystem/bfarm/icd-10-gm"
                 },
-                "code_string": "C34.1"
+                "code_string": "C34.1",
+                "preferred_term": "Malignant neoplasm of the upper lobe of the lung"
               }
             },
             "archetype_node_id": "at0002"
@@ -265,7 +266,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://snomed.info/sct(20230131)"
                     },
-                    "code_string": "321667001"
+                    "code_string": "321667001",
+                    "preferred_term": "Respiratory tract"
                   }
                 },
                 "archetype_node_id": "at0001"
@@ -332,7 +334,8 @@
                   "_type": "TERMINOLOGY_ID",
                   "value": "http://terminology.hl7.org/CodeSystem/condition-severity"
                 },
-                "code_string": "24484000"
+                "code_string": "24484000",
+                "preferred_term": "Severe"
               }
             },
             "archetype_node_id": "at0005"
@@ -477,7 +480,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://terminology.hl7.org/CodeSystem/condition-clinical"
                     },
-                    "code_string": "active"
+                    "code_string": "active",
+                    "preferred_term": "Active"
                   }
                 },
                 "archetype_node_id": "at0003"
