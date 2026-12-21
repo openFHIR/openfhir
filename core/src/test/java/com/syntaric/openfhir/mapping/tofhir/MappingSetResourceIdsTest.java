@@ -132,8 +132,9 @@ public class MappingSetResourceIdsTest extends GenericTest {
 
     /**
      * Not so for a resource behind a reference: whatever id its mapping sets ({@code pat-1} here), it becomes a
-     * contained {@code #n} first, and is then moved into its own entry under the derived {@code urn:uuid:} id. This
-     * is how the engine has always treated such ids; it is pinned here so that a change to it is deliberate.
+     * contained {@code #n} first, and is then moved into its own entry under the derived id, with the fullUrl
+     * {@code urn:uuid:<id>}. This is how the engine has always treated such ids; it is pinned here so that a change
+     * to it is deliberate.
      */
     @Test
     public void anIdSetByAMappingOnAReferencedResourceIsReplaced() {
@@ -143,8 +144,7 @@ public class MappingSetResourceIdsTest extends GenericTest {
                 .filter(entry -> "Patient".equals(entry.getResource().fhirType())).toList();
         Assert.assertEquals(2, patients.size());
         for (final BundleEntryParts patient : patients) {
-            Assert.assertTrue(patient.getFullUrl(), patient.getFullUrl().startsWith("urn:uuid:"));
-            Assert.assertEquals(patient.getFullUrl(), patient.getResource().getIdElement().getValue());
+            Assert.assertEquals(patient.getFullUrl(), "urn:uuid:" + patient.getResource().getIdElement().getValue());
         }
         Assert.assertFalse(fhirContext.newJsonParser().encodeResourceToString(bundle).contains("pat-1"));
         Assert.assertEquals(patientUrls(bundle), patientUrls(export(composition())));

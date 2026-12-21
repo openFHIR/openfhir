@@ -19,7 +19,9 @@ import org.hl7.fhir.r4.model.*;
 import org.springframework.beans.factory.annotation.Value;
 
 import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -185,6 +187,12 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
 
     }
 
+    /**
+     * Moves every resource behind a reference into an entry of its own and points the reference at it. A resource
+     * the engine instantiated gets the internal id {@code #<uuid>} and the reference {@code urn:uuid:<uuid>};
+     * {@link #assignEntryIdsAndFullUrls} then makes {@code <uuid>} its id and {@code urn:uuid:<uuid>} its
+     * {@code fullUrl}. A resource behind several references is moved out once, and all of them point at its entry.
+     */
     public IBaseBundle moveContainedToSeparateEntries(final IBaseBundle bundle, final Spec.Version fhirVersion) {
         if (!containedToSeparateEntries()) {
             return bundle;
@@ -192,6 +200,8 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
         final FhirContext ctx = fhirContextRegistry.getContext(fhirVersion);
         final FhirTerser fhirTerser = ctx.newTerser();
         final BundleBuilder bundleBuilder = new BundleBuilder(ctx);
+        // the reference each resource moved out so far is reached by, keyed by instance
+        final Map<IBaseResource, String> movedOut = new IdentityHashMap<>();
 
         getResourcesFromBundle(bundle, fhirVersion).forEach(resource -> {
             final List<IBaseReference> allReferences = fhirTerser.getAllPopulatedChildElementsOfType(
@@ -204,19 +214,23 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
                     continue;
                 }
 
-                // In postProcess, stripEmptyContained has renumbered every contained resource to #n first, so an
-                // id a mapping set never gets here. This branch is reached by a caller that hoists without
-                // stripping, and by one resource behind two references, already hoisted by the first.
-                if (!containedResource.getIdElement().isEmpty()
-                        && !containedResource.getIdElement().getValue().startsWith("#")) {
-                    reference.setReference(String.format("%s/%s", containedResource.fhirType(),
-                            containedResource.getIdElement().getIdPart()));
-                } else {
-                    final String generatedResId = "urn:uuid:" + hoistedResourceId(resource, hoisted++);
-                    reference.setReference(generatedResId);
-                    containedResource.setId(generatedResId);
+                String target = movedOut.get(containedResource);
+                if (target == null) {
+                    // In postProcess, stripEmptyContained has renumbered every contained resource to #n first, so
+                    // an id a mapping set only gets here from a caller that moves resources without stripping.
+                    if (!containedResource.getIdElement().isEmpty()
+                            && !containedResource.getIdElement().getValue().startsWith("#")) {
+                        target = String.format("%s/%s", containedResource.fhirType(),
+                                containedResource.getIdElement().getIdPart());
+                    } else {
+                        final String id = hoistedResourceId(resource, hoisted++);
+                        target = "urn:uuid:" + id;
+                        containedResource.setId("#" + id);
+                    }
+                    movedOut.put(containedResource, target);
+                    bundleBuilder.addCollectionEntry(containedResource);
                 }
-                bundleBuilder.addCollectionEntry(containedResource);
+                reference.setReference(target);
                 reference.setResource(null);
             }
         });

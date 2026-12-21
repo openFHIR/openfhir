@@ -106,12 +106,13 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
     }
 
     /**
-     * Maps one Composition. With an {@code idSeed} (the uid, or its repeat seed, see {@link ResourceIds#seedOf(
-     * com.nedap.archie.rm.composition.Composition)} and {@link ResourceIds#seedOfRepeat(String, int)}) each
-     * top-level resource gets a deterministic internal {@code #<uuid>} id, derived from the seed, the flat path of
-     * the occurrence it was built from and the names of the model mappers that build it, and each entry of a
-     * Bundle-rooted mapping one derived from the Bundle's and its position. The post-processor turns those into the entry's id and {@code fullUrl}, and derives the ids of the
-     * resources it moves out of references from the seed remembered on their parent. A mapping that sets
+     * Maps one Composition. With an {@code idSeed} (the version-less uid, or its repeat seed, see
+     * {@link ResourceIds#seedOf(com.nedap.archie.rm.composition.Composition)} and
+     * {@link ResourceIds#seedOfRepeat(String, int)}) each top-level resource gets a deterministic internal
+     * {@code #<uuid>} id, derived from the seed, the flat path of the occurrence it was built from and the names of
+     * the model mappers that build it, and each entry of a Bundle-rooted mapping one derived from the Bundle's and
+     * its position. The post-processor turns those into the entry's id and {@code fullUrl}, and derives the ids of
+     * the resources it moves out of references from the seed remembered on their parent. A mapping that sets
      * {@code id} itself still wins. Without an {@code idSeed} the resources keep the ids they had before: none on
      * a top-level resource, a random one on a Bundle entry.
      */

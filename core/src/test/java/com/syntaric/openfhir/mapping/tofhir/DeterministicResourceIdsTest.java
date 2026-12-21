@@ -8,6 +8,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.nedap.archie.rm.composition.Composition;
+import com.nedap.archie.rm.support.identification.HierObjectId;
 import com.nedap.archie.rm.support.identification.ObjectVersionId;
 import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
@@ -160,12 +161,12 @@ public class DeterministicResourceIdsTest extends GenericTest {
     }
 
     /**
-     * Checked on the serialised Bundle. A resource moved out of a reference into its own entry keeps
-     * {@code urn:uuid:<uuid>} as its internal id, the same value as its fullUrl and the reference to it, which
-     * the JSON leaves out as an id: its entry is addressed by fullUrl.
+     * Checked on the serialised Bundle: a Patient moved out of a reference into its own entry carries an id, as
+     * the Observations do, so a consumer can update it by id; its fullUrl and the reference to it are
+     * {@code urn:uuid:<id>}.
      */
     @Test
-    public void everyEntryGetsAUrnUuidFullUrlAndTheObservationsAMatchingLegalId() {
+    public void everyEntryGetsALegalIdAndAMatchingUrnUuidFullUrl() {
         final JsonArray entries = serialisedEntries(export(composition()));
         Assert.assertEquals(2 * EVENTS, entries.size());
         assertLegalIdsAndUrnUuidFullUrls(entries);
@@ -210,39 +211,84 @@ public class DeterministicResourceIdsTest extends GenericTest {
                                                                       webTemplate)));
     }
 
-    /** The full versioned uid is hashed: a new version of the Composition gets new ids. */
+    /**
+     * Only the version-independent part of the uid (object id and creating system) is hashed: a new version of
+     * the Composition is the same Composition, so its resources keep their ids and a consumer updates them,
+     * as it would for a new FHIR resource version.
+     */
     @Test
-    public void aNewVersionOfTheCompositionGetsNewIds() {
+    public void aNewVersionOfTheCompositionKeepsItsIds() {
         final Composition version1 = composition();
         final Composition version2 = composition();
-        final String uid = version1.getUid().getValue();
-        Assert.assertTrue(uid, uid.endsWith("::1"));
-        version2.setUid(new ObjectVersionId(uid.substring(0, uid.length() - 1) + "2"));
+        version2.setUid(withVersion(version1, "2"));
 
-        final Set<String> ofVersion1 = new HashSet<>(fullUrls(export(version1)));
-        final Set<String> ofVersion2 = new HashSet<>(fullUrls(export(version2)));
-
-        Assert.assertEquals(2 * EVENTS, ofVersion2.size());
-        Assert.assertTrue("shared: " + intersection(ofVersion1, ofVersion2),
-                          intersection(ofVersion1, ofVersion2).isEmpty());
+        Assert.assertEquals(entryIdentities(export(version1)), entryIdentities(export(version2)));
     }
 
-    /** Every entry has a {@code urn:uuid:} fullUrl; every Observation, and any entry with an id, a matching legal id. */
+    /** The version form is told by the value, as the SDK tells it: a uid typed HIER_OBJECT_ID loses its version too. */
+    @Test
+    public void aVersionedUidTypedAsHierObjectIdKeepsItsIdsAcrossVersions() {
+        final Composition version1 = composition();
+        final Composition version2 = composition();
+        version1.setUid(new HierObjectId(version1.getUid().getValue()));
+        version2.setUid(new HierObjectId(withVersion(version1, "2").getValue()));
+
+        Assert.assertEquals(entryIdentities(export(version1)), entryIdentities(export(version2)));
+    }
+
+    /** The creating system is part of the Composition's identity: the same object id from another system differs. */
+    @Test
+    public void theSameObjectIdFromAnotherSystemGetsOtherIds() {
+        final Composition original = composition();
+        final ObjectVersionId uid = (ObjectVersionId) original.getUid();
+        final Composition elsewhere = composition();
+        elsewhere.setUid(new ObjectVersionId(uid.getObjectId().getValue(), "other.system.example",
+                                             uid.getVersionTreeId().getValue()));
+
+        final Set<String> ofOriginal = new HashSet<>(fullUrls(export(original)));
+        final Set<String> ofElsewhere = new HashSet<>(fullUrls(export(elsewhere)));
+        Assert.assertEquals(2 * EVENTS, ofElsewhere.size());
+        Assert.assertTrue("shared: " + intersection(ofOriginal, ofElsewhere),
+                          intersection(ofOriginal, ofElsewhere).isEmpty());
+    }
+
+    /** Two versions of one Composition in one request are that Composition twice: the second gets its own ids. */
+    @Test
+    public void twoVersionsOfOneCompositionInOneRequestGetDistinctIds() {
+        Assume.assumeTrue("a Bundle-rooted mapping keeps only the first Composition's Bundle",
+                          root == Root.RESOURCE);
+        final Composition version1 = composition();
+        final Composition version2 = composition();
+        version2.setUid(withVersion(version1, "2"));
+
+        final List<String> fullUrls = fullUrls(toFhir.compositionsToFhir(context, List.of(version1, version2),
+                                                                         webTemplate));
+        Assert.assertEquals(4 * EVENTS, fullUrls.size());
+        Assert.assertEquals(fullUrls.toString(), fullUrls.size(), new HashSet<>(fullUrls).size());
+    }
+
+    private static ObjectVersionId withVersion(final Composition composition, final String version) {
+        final String uid = composition.getUid().getValue();
+        Assert.assertTrue(uid, uid.endsWith("::1"));
+        return new ObjectVersionId(uid.substring(0, uid.length() - 1) + version);
+    }
+
+    /**
+     * Every entry, the Observations and the Patients moved out of their references alike, has a legal id and the
+     * matching {@code urn:uuid:} fullUrl.
+     */
     private static void assertLegalIdsAndUrnUuidFullUrls(final JsonArray entries) {
+        Assert.assertTrue("no entries", entries.size() > 0);
         for (final JsonElement element : entries) {
             final JsonObject entry = element.getAsJsonObject();
             final JsonObject resource = entry.getAsJsonObject("resource");
             final String fullUrl = entry.has("fullUrl") ? entry.get("fullUrl").getAsString() : null;
             Assert.assertNotNull(entry + " has no fullUrl", fullUrl);
             Assert.assertTrue(fullUrl, fullUrl.startsWith("urn:uuid:"));
-            if ("Observation".equals(resource.get("resourceType").getAsString())) {
-                Assert.assertTrue(entry + " has no id", resource.has("id"));
-            }
-            if (resource.has("id")) {
-                final String id = resource.get("id").getAsString();
-                Assert.assertTrue("illegal id " + id, LEGAL_FHIR_ID.matcher(id).matches());
-                Assert.assertEquals("urn:uuid:" + id, fullUrl);
-            }
+            Assert.assertTrue(entry + " has no id", resource.has("id"));
+            final String id = resource.get("id").getAsString();
+            Assert.assertTrue("illegal id " + id, LEGAL_FHIR_ID.matcher(id).matches());
+            Assert.assertEquals("urn:uuid:" + id, fullUrl);
         }
     }
 

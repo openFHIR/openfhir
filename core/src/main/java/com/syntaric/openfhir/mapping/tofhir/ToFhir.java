@@ -97,8 +97,8 @@ public class ToFhir {
 
         final IBaseBundle returningBundle = toFhirMappingEngine.prepareBundle(fhirVersion);
         int compositionIndex = 0;
-        // how often each uid occurred so far in this request, so a repeated Composition gets its own ids
-        final Map<String, Integer> uidOccurrences = new HashMap<>();
+        // how often each Composition (any version of it) occurred so far in this request, so a repeat gets its own ids
+        final Map<String, Integer> seedOccurrences = new HashMap<>();
         for (final Composition composition : compositions) {
             final String compositionContext = "template=" + templateId + " composition#" + compositionIndex++;
 
@@ -117,9 +117,10 @@ public class ToFhir {
                     issueCollector);
             metricsLogger.record("compositionsToFhir.constructHelpers", compositionContext, helpersTimer.elapsedMs());
 
-            final String uid = ResourceIds.seedOf(composition);
-            final String idSeed = uid == null ? null
-                    : ResourceIds.seedOfRepeat(uid, uidOccurrences.merge(uid, 1, Integer::sum) - 1);
+            final String compositionSeed = ResourceIds.seedOf(composition);
+            final String idSeed = compositionSeed == null ? null
+                    : ResourceIds.seedOfRepeat(compositionSeed,
+                                               seedOccurrences.merge(compositionSeed, 1, Integer::sum) - 1);
 
             final MappingTimer mapTimer = MappingTimer.start();
             final IBaseBundle creatingBundle = toFhirMappingEngine.mapToFhir(mappingHelpers, flatJsonObject,

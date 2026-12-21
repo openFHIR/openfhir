@@ -30,11 +30,18 @@ public final class ResourceIds {
 
     private static final String SEED_USER_DATA = ResourceIds.class.getName() + ".seed";
 
+    /** Separates object id, creating system id and version tree id in an {@code OBJECT_VERSION_ID}. */
+    private static final String VERSION_SEPARATOR = "::";
+
     private ResourceIds() {
     }
 
     /**
-     * The uid of the Composition as the seed of its resource ids, or null when it has none: then there is
+     * The seed of a Composition's resource ids: its uid without the version, i.e. the
+     * {@code object_id::creating_system_id} of a uid in {@code OBJECT_VERSION_ID} form, or the whole uid when it
+     * has no version part. The form is told by the value, two {@code ::}, as the ehrbase SDK tells it, whatever
+     * type the uid was given. A new version of a Composition is the same Composition, so its resources keep their
+     * ids, as a FHIR resource keeps its id across versions. Null when the Composition has no uid: then there is
      * nothing stable to derive an id from and the engine keeps assigning random ones.
      */
     public static String seedOf(final Composition composition) {
@@ -42,16 +49,24 @@ public final class ResourceIds {
             return null;
         }
         final String uid = composition.getUid().getValue();
-        return StringUtils.isBlank(uid) ? null : uid;
+        if (StringUtils.isBlank(uid)) {
+            return null;
+        }
+        if (StringUtils.countMatches(uid, VERSION_SEPARATOR) == 2) {
+            // object_id::creating_system_id::version_tree_id, the version dropped
+            return uid.substring(0, uid.lastIndexOf(VERSION_SEPARATOR));
+        }
+        return uid;
     }
 
     /**
-     * The seed of a Composition whose uid already occurred {@code earlierOccurrences} times in the same request.
-     * The first occurrence keeps the uid, so it gets the ids it gets when exported alone; each repeat gets its
-     * own, so one Bundle never carries two entries with the same id.
+     * The seed of a Composition whose seed (see {@link #seedOf(Composition)}) already occurred
+     * {@code earlierOccurrences} times in the same request, as the same Composition or another version of it. The
+     * first occurrence keeps the seed, so it gets the ids it gets when exported alone; each repeat gets its own,
+     * so one Bundle never carries two entries with the same id.
      */
-    public static String seedOfRepeat(final String uid, final int earlierOccurrences) {
-        return earlierOccurrences == 0 ? uid : nameBased(uid, "repeat", String.valueOf(earlierOccurrences));
+    public static String seedOfRepeat(final String seed, final int earlierOccurrences) {
+        return earlierOccurrences == 0 ? seed : nameBased(seed, "repeat", String.valueOf(earlierOccurrences));
     }
 
     /**

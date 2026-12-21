@@ -55,12 +55,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   that overrides or calls the one-argument method still compiles
 - to FHIR: resource ids are deterministic (FHIRConnect ID-Management). The same Composition, exported again with
   the same mappings and template, gives every resource the engine creates the same `id` and `fullUrl`
-  (`urn:uuid:<id>`); top-level resources now get both. Ids derive from the full versioned `uid` (a new version
-  gets new ids), the model mapper names, the occurrence's flat path, and a resource's position among its Bundle's
-  entries or among the resources moved out of its parent's references. So renaming a mapper, a template with
-  other node ids, or reordered entries or references can move ids. An `id` set by a mapping is kept on top-level
-  resources and Bundle entries, but not, as before, on a resource behind a reference. A repeated Composition in
-  one request gets its own ids.
+  (`urn:uuid:<id>`); top-level resources and resources moved out of a reference into their own entry now get an
+  `id`. Ids derive from the `uid` without its version (`object_id::creating_system_id`, so a new version of a
+  Composition keeps its ids), the model mapper names, the occurrence's flat path, and a resource's position among
+  its Bundle's entries or among the resources moved out of its parent's references. So renaming a mapper, a
+  template with other node ids, or reordered entries or references can move ids. Positions count too: when a new
+  version adds or removes a repeated element (an event, say), the elements after it take over the ids of their
+  neighbours, so an update by id can land on another element's resource. An `id` set by a mapping is kept
+  on top-level resources and Bundle entries, but not, as before, on a resource behind a reference. A Composition
+  repeated in one request, or two versions of it, get their own ids.
   Without a `uid`, or for content-item input, ids stay random. `Bundle.identifier`, `Bundle.timestamp`,
   `Provenance` and `OperationOutcome` still change on every call
 
@@ -76,6 +79,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   value as `fullUrl` or no `fullUrl` at all, which the HL7 validator rejects. The `#` is now stripped and `fullUrl`
   is set to `urn:uuid:<id>`, on every FHIR version and every Bundle type, `transaction` and `batch` included. The
   `Provenance.target` that `$tofhir` writes for such an entry follows it to `urn:uuid:<id>`
+- to FHIR: with contained resources moved to their own entries, one resource behind two references (the same
+  Patient as `subject` and `performer`, say) became two entries under one `fullUrl`, and the second reference read
+  `Patient/urn:uuid:…`. It is now one entry, and both references point at it
+- to openEHR: a reference to another entry of the input Bundle is also found by the entry's `fullUrl`, not only by
+  the resource's id
 - the Docker image builds again: its build stage is back on Java 21, after an automated bump to Java 26 broke
   compilation. Dependabot no longer proposes Java version changes for the base images
 - to openEHR: a FHIR Reference with no `reference` mapped to a party or participation, e.g. the actor of an empty
