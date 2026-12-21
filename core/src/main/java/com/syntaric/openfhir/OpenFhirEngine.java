@@ -262,7 +262,7 @@ public class OpenFhirEngine {
 
         final WebTemplate webTemplate = resolveWebTemplate(templateIdToUse);
 
-        prodOpenFhirMappingContext.initMappingCache(fhirConnectContext.getFhirConnectContext());
+        prodOpenFhirMappingContext.initMappingCache(fhirConnectContext.getFhirConnectContext(), issueCollector);
 
         final String mapped;
         if (flat != null && flat) {
@@ -354,7 +354,7 @@ public class OpenFhirEngine {
 
         final MappingTimer cacheTimer = MappingTimer.start();
         final WebTemplate webTemplate = resolveWebTemplate(templateIdToUse);
-        prodOpenFhirMappingContext.initMappingCache(fhirConnectContext.getFhirConnectContext());
+        prodOpenFhirMappingContext.initMappingCache(fhirConnectContext.getFhirConnectContext(), issueCollector);
         metricsLogger.record("toFhir.initCache", "template=" + templateIdToUse, cacheTimer.elapsedMs());
 
         final IncomingOpenEhrType incomingOpenEhrType = deduceIncomingPayloadType(openEhrCompositionJson);

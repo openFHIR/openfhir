@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - a later mapping that writes another code to the element drops the term; a term that cannot be set is reported as
     a warning issue
   - to FHIR is unchanged: `coding.display` is still the `value`, and `preferred_term` is not read
+- A model mapper or extension that a context mapper (or one of its sub-contexts) lists under `archetypes` or
+  `extensions` but that is not uploaded is still left out of the mapping, but no longer silently: each mapping
+  that uses the context reports a `warning` / `incomplete` issue naming the context and the missing name (subject
+  to `openfhir.operations.outcome-verbosity`). `$toopenehr` returns it in its `outcome` parameter; `$tofhir`
+  returns it in the Bundle's OperationOutcome, which it adds for R4 Bundles only, as for all its issues. A context
+  none of whose archetypes, or none of whose listed extensions, exist still fails as before
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently
