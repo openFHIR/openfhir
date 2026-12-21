@@ -1,7 +1,7 @@
 grammar: FHIRConnect/v1.0.0
 type: context
 metadata:
-  name:  KDS_Person.context
+  name:  KDS_Person_Pseudonymisiert.context
   version: 0.0.1a 
 spec: 
   system: FHIR

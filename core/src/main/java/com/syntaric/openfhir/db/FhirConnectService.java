@@ -1,5 +1,6 @@
 package com.syntaric.openfhir.db;
 
+import com.syntaric.openfhir.OpenFhirMappingContext;
 import com.syntaric.openfhir.db.entity.FhirConnectContextEntity;
 import com.syntaric.openfhir.db.entity.FhirConnectModelEntity;
 import com.syntaric.openfhir.db.entity.UserBasedEntity;
@@ -119,9 +120,9 @@ public class FhirConnectService {
      *
      * @return created Context Mapper populated with database assigned attributes (namely id)
      * @throws RequestValidationException if incoming BODY is not according to contextual-mapping json schema
-     * @throws IllegalArgumentException if a context mapper fot the given template already exists (there can
-     *         only be
-     *         one context mapper for a specific template id)
+     * @throws RequestValidationException if a root context mapper for the given template already exists (there
+     *         can only be one root context mapper for a specific template id), or another context mapper already
+     *         has the same metadata.name
      */
     public FhirConnectContextEntity upsertContextMapper(final FhirConnectContext fhirContext, String id,
                                                         final String reqId) {
@@ -134,9 +135,11 @@ public class FhirConnectService {
                             "[{}] Error occurred trying to validate connect context mapper against the schema. Nothing has been created. Errors: {}",
                             reqId, "Couldn't validate against the yaml schema");
 
-            checkContextTemplateNotTaken(fhirContext, id, reqId);
+            final List<FhirConnectContextEntity> tenantContexts = allUserContextEntities();
 
-            validateOrThrow(validateSubContexts(fhirContext),
+            checkContextNotTaken(fhirContext, id, reqId, tenantContexts);
+
+            validateOrThrow(validateSubContexts(fhirContext, tenantContexts),
                             "[{}] Error occurred trying to validate sub-contexts of the context mapper. Nothing has been created. Errors: {}",
                             reqId, "Couldn't validate the sub-contexts of the context mapper");
 
@@ -169,28 +172,70 @@ public class FhirConnectService {
                 : new IdAndCreated(id, existing.getCreated());
     }
 
-    private void checkContextTemplateNotTaken(final FhirConnectContext fhirContext, final String id,
-                                              final String reqId) {
-        if (StringUtils.isNotBlank(id)) {
-            return; // updating an existing record — template collision check not needed
-        }
-        if (fhirContext.getContext().isSubContext()) {
-            // sub-contexts are entered by name via slotContext and may share a template id (also with their
-            // parent), so it is the name that has to be unique rather than the template
-            final String name = fhirContext.getMetadata().getName();
-            if (findContextByName(name) != null) {
-                log.error("[{}] A context mapper named {} already exists.", reqId, name);
-                throw new RequestValidationException("Couldn't create a FhirConnectContext. Invalid one.",
-                                                     List.of("A context mapper with this name already exists."));
+    /**
+     * A root context is found by its template id, so a new root context needs a template no other root context
+     * maps. Every context, root or sub, is identified by its metadata.name (it is what slotContext and 'contexts'
+     * reference), so no two contexts of a tenant may share one.
+     * <p>
+     * Both checks read before they write, so they are not enforced against concurrent writes: two nodes
+     * bootstrapping a fresh database at the same moment can both store the same name, and that pair is then kept
+     * like any other pair stored before the name had to be unique. There is no unique index in the database
+     * behind it, because the pairs already stored would stop such an index from being built.
+     */
+    private void checkContextNotTaken(final FhirConnectContext fhirContext, final String id, final String reqId,
+                                      final List<FhirConnectContextEntity> tenantContexts) {
+        final List<String> errors = new ArrayList<>();
+        // sub-contexts may share a template id (also with their parent). Only a create is checked for the template:
+        // an update can still move a root context onto a template another root context maps.
+        if (StringUtils.isBlank(id) && !fhirContext.getContext().isSubContext()) {
+            final String templateId = fhirContext.getContext().getTemplate().getId();
+            if (rootContextByTemplateId(tenantContexts, templateId) != null) {
+                log.error("[{}] A context mapper for this templateId {} already exists.", reqId, templateId);
+                errors.add("A context mapper for this template already exists.");
             }
-            return;
         }
-        final String templateId = fhirContext.getContext().getTemplate().getId();
-        if (findContextByTemplateId(templateId) != null) {
-            log.error("[{}] A context mapper for this templateId {} already exists.", reqId, templateId);
-            throw new RequestValidationException("Couldn't create a FhirConnectContext. Invalid one.",
-                                                 List.of("A context mapper for this template already exists."));
+        final String name = fhirContext.getMetadata() == null ? null : fhirContext.getMetadata().getName();
+        final String taken = name == null ? null : nameTakenByAnotherContext(tenantContexts, name, id);
+        if (taken != null) {
+            log.error("[{}] A context mapper named {} already exists.", reqId, taken);
+            errors.add(name.equals(taken)
+                               ? "A context mapper with the name '" + name + "' already exists."
+                               : "A context mapper with the name '" + name + "' already exists as '" + taken
+                                       + "' (names that differ only in case, or in spaces and underscores, are the same).");
         }
+        if (!errors.isEmpty()) {
+            throw new RequestValidationException("Couldn't create a FhirConnectContext. Invalid one.", errors);
+        }
+    }
+
+    /**
+     * The name under which a context other than the one with the given id (null on create) already has this name,
+     * or null if none has. Names are compared the way a slotContext tells them apart, see
+     * {@link OpenFhirMappingContext#subContextKey(String)}. An update that keeps the name its stored version
+     * already had is let through even then: two contexts that were stored with the same name before it had to be
+     * unique stay updatable until one of them is renamed.
+     */
+    private static String nameTakenByAnotherContext(final List<FhirConnectContextEntity> tenantContexts,
+                                                    final String name, final String id) {
+        if (tenantContexts == null) {
+            return null;
+        }
+        final String key = OpenFhirMappingContext.subContextKey(name);
+        String takenByAnother = null;
+        boolean keptOnUpdate = false;
+        for (final FhirConnectContextEntity entity : tenantContexts) {
+            final FhirConnectContext stored = entity.getFhirConnectContext();
+            if (stored == null || stored.getMetadata() == null || stored.getMetadata().getName() == null
+                    || !key.equals(OpenFhirMappingContext.subContextKey(stored.getMetadata().getName()))) {
+                continue;
+            }
+            if (id != null && id.equals(entity.getId())) {
+                keptOnUpdate = true;
+            } else if (takenByAnother == null || name.equals(stored.getMetadata().getName())) {
+                takenByAnother = stored.getMetadata().getName(); // an exact match is the one to report
+            }
+        }
+        return keptOnUpdate ? null : takenByAnother;
     }
 
     /**
@@ -198,7 +243,8 @@ public class FhirConnectService {
      * its 'contexts', and the 'contexts' references must not be cyclic. Only what has already been uploaded can
      * be checked, so models or sub-contexts that arrive later are not covered here.
      */
-    private List<String> validateSubContexts(final FhirConnectContext fhirContext) {
+    private List<String> validateSubContexts(final FhirConnectContext fhirContext,
+                                             final List<FhirConnectContextEntity> tenantContextEntities) {
         final List<String> modelNames = new ArrayList<>();
         if (fhirContext.getContext().getArchetypes() != null) {
             modelNames.addAll(fhirContext.getContext().getArchetypes());
@@ -210,8 +256,10 @@ public class FhirConnectService {
         final List<FhirConnectModel> models = modelEntities == null ? List.of() : modelEntities.stream()
                 .map(FhirConnectModelEntity::getFhirConnectModel)
                 .collect(Collectors.toList());
-        final List<FhirConnectContext> tenantContexts = allUserContextMappers(null);
-        return validator.validateSubContexts(fhirContext, tenantContexts == null ? List.of() : tenantContexts, models);
+        final List<FhirConnectContext> tenantContexts = tenantContextEntities == null ? List.of()
+                : tenantContextEntities.stream().map(FhirConnectContextEntity::getFhirConnectContext)
+                        .collect(Collectors.toList());
+        return validator.validateSubContexts(fhirContext, tenantContexts, models);
     }
 
     private void validateOrThrow(final List<String> errors, final String logMessage, final String reqId,
@@ -275,8 +323,12 @@ public class FhirConnectService {
         if (templateId == null) {
             return null;
         }
-        final List<FhirConnectContextEntity> byTenant = allUserContextEntities();
-        if (byTenant == null) {
+        return rootContextByTemplateId(allUserContextEntities(), templateId);
+    }
+
+    private static FhirConnectContextEntity rootContextByTemplateId(final List<FhirConnectContextEntity> byTenant,
+                                                                    final String templateId) {
+        if (templateId == null || byTenant == null) {
             return null;
         }
         return byTenant.stream()
@@ -291,6 +343,11 @@ public class FhirConnectService {
                 .orElse(null);
     }
 
+    /**
+     * The context mapper with this metadata.name, compared the way the uniqueness check compares names (see
+     * {@link OpenFhirMappingContext#subContextKey(String)}), so the context a name is refused for is the one found.
+     * Of contexts stored under the same name before it had to be unique, the one spelled exactly so wins.
+     */
     public FhirConnectContextEntity findContextByName(final String name) {
         if (name == null) {
             return null;
@@ -299,12 +356,23 @@ public class FhirConnectService {
         if (byTenant == null) {
             return null;
         }
-        return byTenant.stream()
-                .filter(entity -> entity.getFhirConnectContext() != null
-                        && entity.getFhirConnectContext().getMetadata() != null
-                        && name.equals(entity.getFhirConnectContext().getMetadata().getName()))
-                .findFirst()
-                .orElse(null);
+        final String key = OpenFhirMappingContext.subContextKey(name);
+        FhirConnectContextEntity found = null;
+        for (final FhirConnectContextEntity entity : byTenant) {
+            final String stored = entity.getFhirConnectContext() == null
+                    || entity.getFhirConnectContext().getMetadata() == null
+                    ? null : entity.getFhirConnectContext().getMetadata().getName();
+            if (stored == null || !key.equals(OpenFhirMappingContext.subContextKey(stored))) {
+                continue;
+            }
+            if (name.equals(stored)) {
+                return entity;
+            }
+            if (found == null) {
+                found = entity;
+            }
+        }
+        return found;
     }
 
     public List<FhirConnectContextEntity> allUserContextEntities() {
