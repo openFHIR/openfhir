@@ -115,7 +115,7 @@
                 "_type": "CODE_PHRASE",
                 "terminology_id": {
                   "_type": "TERMINOLOGY_ID",
-                  "value": "http://hl7.org/fhir/sid/icd-10 (2019)"
+                  "value": "http://hl7.org/fhir/sid/icd-10(2019)"
                 },
                 "code_string": "A15.0"
               }

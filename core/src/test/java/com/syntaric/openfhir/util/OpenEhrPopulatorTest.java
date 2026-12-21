@@ -77,41 +77,39 @@ public class OpenEhrPopulatorTest {
 
     /**
      * A SNOMED version that names the edition only ({@code http://snomed.info/sct/<module>}, no {@code /version/})
-     * has no date to cut out: the whole version is the terminology_id's version.
+     * is the terminology_id's version as it is.
      */
     @Test
     public void snomedEditionUriWithoutVersionDateIsKeptWhole() {
-        final String edition = "http://snomed.info/sct/900000000000207008";
+        assertSnomedVersionKeptWhole("http://snomed.info/sct/900000000000207008");
+    }
+
+    /**
+     * A SNOMED version with {@code /version/<date>} is kept whole too: cutting it to the date would lose the edition
+     * (the module id), and the way back would give a {@code Coding.version} that is not a SNOMED version URI.
+     */
+    @Test
+    public void snomedVersionUriIsKeptWhole() {
+        assertSnomedVersionKeptWhole("http://snomed.info/sct/900000000000207008/version/20240101");
+    }
+
+    private void assertSnomedVersionKeptWhole(final String version) {
         final List<org.hl7.fhir.instance.model.api.IBaseCoding> codings = List.of(
                 new org.hl7.fhir.dstu3.model.Coding("http://snomed.info/sct", "38341003", "Hypertension")
-                        .setVersion(edition),
-                new Coding("http://snomed.info/sct", "38341003", "Hypertension").setVersion(edition),
+                        .setVersion(version),
+                new Coding("http://snomed.info/sct", "38341003", "Hypertension").setVersion(version),
                 new org.hl7.fhir.r4b.model.Coding("http://snomed.info/sct", "38341003", "Hypertension")
-                        .setVersion(edition),
+                        .setVersion(version),
                 new org.hl7.fhir.r5.model.Coding("http://snomed.info/sct", "38341003", "Hypertension")
-                        .setVersion(edition));
+                        .setVersion(version));
         for (final org.hl7.fhir.instance.model.api.IBaseCoding coding : codings) {
             final JsonObject localFlat = new JsonObject();
             populator.setOpenEhrValue(null, "test/diagnosis", coding, FhirConnectConst.DV_CODED_TEXT, false,
                                       localFlat, null, null);
             Assert.assertEquals(coding.getClass().getName(),
-                                "http://snomed.info/sct (" + edition + ")",
+                                "http://snomed.info/sct(" + version + ")",
                                 localFlat.get("test/diagnosis|terminology").getAsString());
         }
-    }
-
-    /**
-     * A SNOMED version with {@code /version/<date>} keeps only the date.
-     */
-    @Test
-    public void snomedVersionUriKeepsOnlyTheDate() {
-        final JsonObject localFlat = new JsonObject();
-        populator.setOpenEhrValue(null, "test/diagnosis",
-                                  new Coding("http://snomed.info/sct", "38341003", "Hypertension")
-                                          .setVersion("http://snomed.info/sct/900000000000207008/version/20240101"),
-                                  FhirConnectConst.DV_CODED_TEXT, false, localFlat, null, null);
-        Assert.assertEquals("http://snomed.info/sct (20240101)",
-                            localFlat.get("test/diagnosis|terminology").getAsString());
     }
 
     /**

@@ -116,7 +116,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://fhir.de/CodeSystem/bfarm/alpha-id (2023)"
+                "value" : "http://fhir.de/CodeSystem/bfarm/alpha-id(2023)"
               },
               "code_string" : "I29578",
               "preferred_term" : "Masern mit Otitis"
@@ -128,7 +128,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
               },
               "code_string" : "13420004",
               "preferred_term" : "Post measles otitis media (disorder)"
@@ -138,7 +138,7 @@
             "_type" : "CODE_PHRASE",
             "terminology_id" : {
               "_type" : "TERMINOLOGY_ID",
-              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm (2023)"
+              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm(2023)"
             },
             "code_string" : "B05.3"
           }
@@ -169,7 +169,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
               },
               "code_string" : "25342003"
             }

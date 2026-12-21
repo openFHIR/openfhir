@@ -967,14 +967,9 @@ public class OpenEhrPopulator {
                                                         terminology);
         final String version = coding.getVersion();
         if (translatedSystem == null && StringUtils.isNotBlank(version)) {
-            String displayVersion;
-            if (version.contains("http://snomed.info/sct") && version.contains("/version/")) {
-                // an edition-and-version URI keeps only its date; an edition-only URI has none and stays whole
-                displayVersion = version.substring(version.lastIndexOf("/version/") + "/version/".length());
-            } else {
-                displayVersion = version;
-            }
-            addToConstructingFlat(path, coding.getSystem() + " (" + displayVersion + ")", flat);
+            // TERMINOLOGY_ID lexical form: name(version), no space. The version is kept whole (also a SNOMED
+            // edition/version URI), so the way back gives the same Coding.version.
+            addToConstructingFlat(path, coding.getSystem() + "(" + version + ")", flat);
         } else {
             addToConstructingFlat(path, translatedSystem == null ? coding.getSystem() : translatedSystem, flat);
         }

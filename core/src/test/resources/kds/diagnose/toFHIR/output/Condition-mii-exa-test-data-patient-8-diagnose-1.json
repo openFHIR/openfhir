@@ -45,7 +45,7 @@
                         "system": "http://snomed.info/sct",
                         "code": "80891009",
                         "display": "Heart structure (body structure)",
-                        "version": "20230731"
+                        "version": "http://snomed.info/sct/900000000000207008/version/20230731"
                       }
                     ],
                     "text": "Heart structure (body structure)"
@@ -74,7 +74,7 @@
                 "system": "http://snomed.info/sct",
                 "code": "80891009",
                 "display": "Heart structure (body structure)",
-                "version": "20230731"
+                "version": "http://snomed.info/sct/900000000000207008/version/20230731"
               }
             ],
             "text": "Heart structure (body structure)"

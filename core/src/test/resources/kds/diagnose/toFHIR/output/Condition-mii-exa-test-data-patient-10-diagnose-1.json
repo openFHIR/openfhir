@@ -45,7 +45,7 @@
                         "system": "http://snomed.info/sct",
                         "code": "281231009",
                         "display": "Vascular structure of head (body structure)",
-                        "version": "20230731"
+                        "version": "http://snomed.info/sct/900000000000207008/version/20230731"
                       }
                     ],
                     "text": "Vascular structure of head (body structure)"
@@ -73,7 +73,7 @@
                 "system": "http://snomed.info/sct",
                 "code": "281231009",
                 "display": "Vascular structure of head (body structure)",
-                "version": "20230731"
+                "version": "http://snomed.info/sct/900000000000207008/version/20230731"
               }
             ],
             "text": "Vascular structure of head (body structure)"

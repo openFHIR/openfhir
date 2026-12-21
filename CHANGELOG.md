@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Docker images get an `:X.Y` tag that follows the newest patch release of the line, and carry an SBOM and a
   provenance attestation. `:latest` now only moves to the newest release, so a patch of an older line no longer
   moves it backwards. Every GitHub Release has a CycloneDX SBOM (`bom.json`) attached
+- to openEHR: a FHIR `Coding.version` is now written whole, in the openEHR TERMINOLOGY_ID lexical form
+  `name(version)`. A SNOMED version URI is no longer cut down to its date, which lost the edition:
+  `http://snomed.info/sct/900000000000207008/version/20230731` gives
+  `http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)`, not
+  `http://snomed.info/sct (20230731)`. To FHIR, `Coding.version` is therefore the same URI again. Compositions
+  stored by earlier versions (spaced form, date only) still map. AQL or other queries that match
+  `terminology_id/value` against the old form need updating
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently

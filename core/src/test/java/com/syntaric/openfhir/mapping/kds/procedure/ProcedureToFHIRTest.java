@@ -177,6 +177,28 @@ public class ProcedureToFHIRTest extends KdsGenericTest {
     }
 
     /**
+     * Earlier engine versions wrote a versioned TERMINOLOGY_ID as {@code name (version)}, with a space. With only
+     * the space added, a composition maps to the same Procedure as one in the lexical form {@code name(version)}.
+     * The input is synthetic: those versions also cut a SNOMED version URI down to its date, so a really stored
+     * composition gives {@code Coding.version} = the date. Reading that is covered by
+     * {@code CodedParserTerminologyIdTest}; this test is about the space only.
+     * Input: /kds/procedure/toOpenEHR/output/Composition-mii-exa-test-data-patient-10-prozedur-2.json, with every
+     * versioned terminology id rewritten to the spaced form
+     * Expected: /kds/procedure/toFHIR/output/Procedure-mii-exa-test-data-patient-10-prozedur-2.json
+     */
+    @SneakyThrows
+    @Test
+    public void assertToFHIR_4_spacedTerminologyIds() {
+        final String lexical = getFile(OPENEHR_COMPOSITIONS[3]);
+        final String spaced = lexical.replaceAll("\"(https?://[^\" ]+)\\(([^()\" ]+)\\)\"", "\"$1 ($2)\"");
+        Assert.assertTrue("the fixture must carry spaced terminology ids", spaced.contains(
+                "\"http://snomed.info/sct (http://snomed.info/sct/900000000000207008/version/20230731)\""));
+        final Composition composition = JacksonUtil.getObjectMapper().readValue(spaced, Composition.class);
+        final Bundle bundle = (Bundle) toFhir.compositionsToFhir(context, List.of(composition), webTemplate);
+        standardsAsserter.assertBundle(bundle, FHIR_BUNDLES[3]);
+    }
+
+    /**
      * Input: /kds/procedure/toOpenEHR/output/Composition-mii-exa-test-data-patient-2-prozedur-1.json
      * Expected: /kds/procedure/toFHIR/output/Procedure-mii-exa-test-data-patient-2-prozedur-1.json
      *

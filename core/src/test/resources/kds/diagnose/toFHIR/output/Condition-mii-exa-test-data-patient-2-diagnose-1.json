@@ -40,7 +40,7 @@
                         "system": "http://snomed.info/sct",
                         "code": "45653009",
                         "display": "Structure of upper lobe of lung (body structure)",
-                        "version": "20230731"
+                        "version": "http://snomed.info/sct/900000000000207008/version/20230731"
                       }
                     ],
                     "text": "Structure of upper lobe of lung (body structure)"
@@ -72,7 +72,7 @@
               {
                 "system": "http://snomed.info/sct",
                 "code": "45653009",
-                "version": "20230731",
+                "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                 "display": "Structure of upper lobe of lung (body structure)"
               }
             ],

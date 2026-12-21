@@ -395,7 +395,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://fhir.de/CodeSystem/bfarm/alpha-id (2022)"
+                "value" : "http://fhir.de/CodeSystem/bfarm/alpha-id(2022)"
               },
               "code_string" : "I29975",
               "preferred_term" : "Bösartige anorektale Neubildung"
@@ -407,7 +407,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
               },
               "code_string" : "447886005",
               "preferred_term" : "Adenocarcinoma of anorectum (disorder)"
@@ -417,7 +417,7 @@
             "_type" : "CODE_PHRASE",
             "terminology_id" : {
               "_type" : "TERMINOLOGY_ID",
-              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm (2022)"
+              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm(2022)"
             },
             "code_string" : "C21.8"
           }
@@ -448,7 +448,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
               },
               "code_string" : "281088000"
             }

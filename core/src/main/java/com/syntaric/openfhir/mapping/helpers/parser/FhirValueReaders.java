@@ -46,6 +46,10 @@ public class FhirValueReaders {
         return mapperUtils.stringToDate(s);
     }
 
+    /**
+     * The name of a TERMINOLOGY_ID {@code name(version)}. Also reads {@code name (version)}, which earlier engine
+     * versions wrote.
+     */
     public String cleanVersionFromSystem(String system) {
         if (system == null) return null;
         int open = system.lastIndexOf('(');
@@ -54,6 +58,7 @@ public class FhirValueReaders {
         return system;
     }
 
+    /** The version of a TERMINOLOGY_ID {@code name(version)} or {@code name (version)}, or null if it has none. */
     public String version(String terminologyRaw) {
         if (terminologyRaw == null) return null;
         int open = terminologyRaw.indexOf('(');

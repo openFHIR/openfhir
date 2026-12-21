@@ -42,7 +42,7 @@
               "coding": [
                 {
                   "system": "http://snomed.info/sct",
-                  "version": "20230731",
+                  "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                   "code": "122555007",
                   "display": "Venous blood specimen (specimen)"
                 }
@@ -55,7 +55,7 @@
                 "coding": [
                   {
                     "system": "http://snomed.info/sct",
-                    "version": "20230731",
+                    "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                     "code": "129300006",
                     "display": "129300006"
                   }
@@ -66,7 +66,7 @@
                 "coding": [
                   {
                     "system": "http://snomed.info/sct",
-                    "version": "20230731",
+                    "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                     "code": "789218009",
                     "display": "Structure of dorsum of left hand (body structure)"
                   }
@@ -127,7 +127,7 @@
               "coding": [
                 {
                   "system": "http://snomed.info/sct",
-                  "version": "20230731",
+                  "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                   "code": "703452004",
                   "display": "Electrical impedance technique (qualifier value)"
                 }
@@ -190,7 +190,7 @@
               "coding": [
                 {
                   "system": "http://snomed.info/sct",
-                  "version": "20230731",
+                  "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                   "code": "703452004",
                   "display": "Electrical impedance technique (qualifier value)"
                 }
@@ -253,7 +253,7 @@
               "coding": [
                 {
                   "system": "http://snomed.info/sct",
-                  "version": "20230731",
+                  "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                   "code": "703452004",
                   "display": "Electrical impedance technique (qualifier value)"
                 }
@@ -316,7 +316,7 @@
               "coding": [
                 {
                   "system": "http://snomed.info/sct",
-                  "version": "20230731",
+                  "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                   "code": "83561000052101",
                   "display": "Photometry technique (qualifier value)"
                 }
@@ -379,7 +379,7 @@
               "coding": [
                 {
                   "system": "http://snomed.info/sct",
-                  "version": "20230731",
+                  "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                   "code": "703452004",
                   "display": "Electrical impedance technique (qualifier value)"
                 }

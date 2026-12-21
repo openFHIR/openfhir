@@ -121,7 +121,7 @@
                 },
                 {
                   "system": "http://snomed.info/sct",
-                  "version": "20230731",
+                  "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                   "code": "47625008",
                   "display": "Intravenous route (qualifier value)"
                 }
