@@ -79,17 +79,12 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
      * the leading {@code #} is stripped and a missing or {@code #}-prefixed {@code fullUrl} becomes
      * {@code urn:uuid:<uuid>}. Entries with any other id, or none, are left exactly as they were.
      * <p>
-     * {@code transaction} and {@code batch} Bundles are left alone: their entries are addressed by
-     * {@code request.url}. It is an exclusion rather than an allow-list because a {@code Bundle.type} a root
-     * mapper writes through a {@code manual} is not yet set on the instance this runs on.
+     * This holds for every {@code Bundle.type}: {@code #<uuid>} is never a legal id, and a {@code urn:uuid:}
+     * {@code fullUrl} is allowed in a {@code transaction} or {@code batch} too. This method does not touch
+     * {@code entry.request}; note that hoisting contained resources rebuilds the Bundle and does not keep it.
      */
     protected void assignEntryIdsAndFullUrls(final IBaseBundle bundle, final Spec.Version fhirVersion) {
         if (bundle == null || !ResourceType.Bundle.name().equals(bundle.fhirType())) {
-            return;
-        }
-        final String bundleType = bundleType(bundle, fhirVersion);
-        if ("transaction".equals(bundleType) || "batch".equals(bundleType)) {
-            // their entries are addressed by entry.request.url, where a fullUrl means something else
             return;
         }
         for (final BundleEntry entry : entriesOf(bundle, fhirVersion)) {
@@ -115,30 +110,6 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
         } catch (final IllegalArgumentException e) {
             return false;
         }
-    }
-
-    private String bundleType(final IBaseBundle bundle, final Spec.Version fhirVersion) {
-        return switch (fhirVersion) {
-            case STU3 -> {
-                final org.hl7.fhir.dstu3.model.Bundle.BundleType type =
-                        ((org.hl7.fhir.dstu3.model.Bundle) bundle).getType();
-                yield type == null ? null : type.toCode();
-            }
-            case R4B -> {
-                final org.hl7.fhir.r4b.model.Bundle.BundleType type =
-                        ((org.hl7.fhir.r4b.model.Bundle) bundle).getType();
-                yield type == null ? null : type.toCode();
-            }
-            case R5 -> {
-                final org.hl7.fhir.r5.model.Bundle.BundleType type =
-                        ((org.hl7.fhir.r5.model.Bundle) bundle).getType();
-                yield type == null ? null : type.toCode();
-            }
-            default -> {
-                final Bundle.BundleType type = ((Bundle) bundle).getType();
-                yield type == null ? null : type.toCode();
-            }
-        };
     }
 
     /** A version-agnostic view over Bundle.entry. */
