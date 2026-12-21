@@ -3,13 +3,12 @@ package com.syntaric.openfhir;
 import com.syntaric.openfhir.db.entity.FhirConnectContextEntity;
 import com.syntaric.openfhir.db.entity.FhirConnectModelEntity;
 import com.syntaric.openfhir.fc.OpenFhirFhirConnectModelMapper;
-import com.syntaric.openfhir.fc.schema.context.Context;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
 import com.syntaric.openfhir.fc.schema.model.FhirConnectModel;
 import com.syntaric.openfhir.manager.FhirConnectManager;
+import com.syntaric.openfhir.operations.MappingIssueCollector;
 import com.syntaric.openfhir.util.FhirConnectModelMerger;
 import lombok.extern.slf4j.Slf4j;
-import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.annotation.RequestScope;
@@ -17,6 +16,7 @@ import org.springframework.web.context.annotation.RequestScope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -39,7 +39,30 @@ public class ProdDefaultOpenFhirMappingContext extends OpenFhirMappingContext {
         this.fhirConnectManager = fhirConnectManager;
     }
 
-    public void initMappingCache(final FhirConnectContext context) {
+    /**
+     * Builds the repository of the given context unless this request already has it (see
+     * {@link #initMappingCache(FhirConnectContext)}), then reports the issues kept with it into the given collector,
+     * see {@link #reportIssues}: a model mapper or extension the context lists that isn't uploaded is reported on
+     * every request, not only on the one that built the repository. This is the only public entry point; a caller
+     * that has no outcome to return the issues in passes a collector of its own and leaves them out deliberately.
+     *
+     * @param issueCollector collector of the current request; never null
+     * @throws NullPointerException if issueCollector is null
+     */
+    public void initMappingCache(final FhirConnectContext context, final MappingIssueCollector issueCollector) {
+        Objects.requireNonNull(issueCollector, "issueCollector");
+        initMappingCache(context);
+        reportIssues(context.getContext().getTemplate().getId(), issueCollector);
+    }
+
+    /**
+     * Builds the repository of the given context (and of its sub-contexts) unless it already exists, keeping the
+     * issues found while joining their models with it. Reports nothing, so it is not public: callers use
+     * {@link #initMappingCache(FhirConnectContext, MappingIssueCollector)}, and so should code in this package,
+     * which {@code protected} does not keep out. Subclasses override it to change where the repository comes from
+     * (e.g. an application-scoped cache); keep the override protected.
+     */
+    protected void initMappingCache(final FhirConnectContext context) {
         final String templateId = context.getContext().getTemplate().getId();
         final String normalizedRepoId = normalizeTemplateId(templateId);
         if (repository.containsKey(normalizedRepoId)) {
@@ -48,15 +71,16 @@ public class ProdDefaultOpenFhirMappingContext extends OpenFhirMappingContext {
         }
         final OpenFhirContextRepository fhirContextRepo = new OpenFhirContextRepository();
 
-        final Map<String, List<OpenFhirFhirConnectModelMapper>> mappers = groupMappers(
-                prepareJoinedModels(context.getContext()));
+        final JoinedModels joined = loadJoinedModels(context);
+        final Map<String, List<OpenFhirFhirConnectModelMapper>> mappers = groupMappers(joined.mappers());
 
         fhirContextRepo.setMappers(mappers);
         fhirContextRepo.setContexts(context.getContext().getContexts());
+        fhirContextRepo.setIssues(joined.issues());
 
         context.getContext().setStart(resolveStart(mappers, context.getContext().getStart()));
 
-        registerSubContexts(context, tenantContextByName(), this::prepareJoinedModels);
+        registerSubContextsWithIssues(context, tenantContextByName(), this::loadJoinedModels);
 
         repository.put(normalizedRepoId, fhirContextRepo);
     }
@@ -84,33 +108,22 @@ public class ProdDefaultOpenFhirMappingContext extends OpenFhirMappingContext {
         };
     }
 
-    public List<OpenFhirFhirConnectModelMapper> prepareJoinedModels(final Context context) {
-        // now load mappings
-        final List<FhirConnectModelEntity> modelEntities = fhirConnectManager.findModelsByNames(
-                context.getArchetypes());
-        if (modelEntities == null || modelEntities.isEmpty()) {
-            log.error("Couldn't find any model entities that would match {}", context.getArchetypes());
-            throw new IllegalArgumentException("Couldn't find any model entities for this template.");
-        }
-
-        final List<FhirConnectModel> coreModels = modelEntities.stream()
-                .map(FhirConnectModelEntity::getFhirConnectModel)
-                .collect(Collectors.toList());
-        final List<FhirConnectModel> extensionsModels = loadExtensions(context.getExtensions());
-        return modelMerger.joinModelMappers(coreModels, extensionsModels);
+    /**
+     * Joins the model mappers and extensions the given context lists, as stored for the tenant, with the issues
+     * found while resolving them (see {@link #joinModels}).
+     *
+     * @throws IllegalArgumentException if none of the archetypes, or none of the listed extensions, is stored
+     */
+    protected JoinedModels loadJoinedModels(final FhirConnectContext context) {
+        return joinModels(contextName(context), context.getContext(), this::findModels);
     }
 
-    private List<FhirConnectModel> loadExtensions(final List<String> extensions) {
-        if (extensions == null || extensions.isEmpty()) {
-            log.debug("No extensions defined.");
-            return null;
+    private List<FhirConnectModel> findModels(final List<String> names) {
+        final List<FhirConnectModelEntity> entities = fhirConnectManager.findModelsByNames(names);
+        if (entities == null) {
+            return List.of();
         }
-        final List<FhirConnectModelEntity> extensionEntities = fhirConnectManager.findModelsByNames(extensions);
-        if (extensionEntities == null || extensionEntities.isEmpty()) {
-            log.error("Couldn't find extension model mappers ({}) in the database.", extensions);
-            throw new IllegalArgumentException("Couldn't find defined extension model mappers in the database.");
-        }
-        return extensionEntities.stream()
+        return entities.stream()
                 .map(FhirConnectModelEntity::getFhirConnectModel)
                 .collect(Collectors.toList());
     }
