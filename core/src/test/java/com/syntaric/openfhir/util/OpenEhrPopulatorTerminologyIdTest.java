@@ -62,7 +62,8 @@ class OpenEhrPopulatorTerminologyIdTest {
 
         final JsonObject coded = populate(concept, FhirConnectConst.DV_CODED_TEXT);
         assertEquals(ATC + "(2024)", coded.get(PATH + "|terminology").getAsString());
-        assertEquals(SNOMED + "(20230731)", coded.get(PATH + "/_mapping:0/target|terminology").getAsString());
+        assertEquals(SNOMED + "(" + SNOMED_VERSION + ")",
+                     coded.get(PATH + "/_mapping:0/target|terminology").getAsString());
     }
 
     @Test

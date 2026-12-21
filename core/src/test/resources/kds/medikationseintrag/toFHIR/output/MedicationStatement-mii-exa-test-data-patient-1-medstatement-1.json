@@ -134,7 +134,7 @@
             "coding": [
               {
                 "system": "http://snomed.info/sct",
-                "version": "20230731",
+                "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                 "code": "787930001",
                 "display": "Direct thrombin inhibitor prophylaxis indicated (situation)"
               }

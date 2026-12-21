@@ -193,7 +193,7 @@
                 "_type": "CODE_PHRASE",
                 "terminology_id": {
                   "_type": "TERMINOLOGY_ID",
-                  "value": "http://snomed.info/sct(20230731)"
+                  "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                 },
                 "code_string": "450560001"
               }
@@ -226,7 +226,7 @@
                     "_type": "CODE_PHRASE",
                     "terminology_id": {
                       "_type": "TERMINOLOGY_ID",
-                      "value": "http://snomed.info/sct(20230731)"
+                      "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                     },
                     "code_string": "15497006"
                   }
@@ -261,7 +261,7 @@
                 "_type": "CODE_PHRASE",
                 "terminology_id": {
                   "_type": "TERMINOLOGY_ID",
-                  "value": "http://snomed.info/sct(20230731)"
+                  "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                 },
                 "code_string": "387713003"
               }
@@ -281,7 +281,7 @@
                 "_type": "CODE_PHRASE",
                 "terminology_id": {
                   "_type": "TERMINOLOGY_ID",
-                  "value": "http://snomed.info/sct(20230731)"
+                  "value": "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                 },
                 "code_string": "262202000"
               }

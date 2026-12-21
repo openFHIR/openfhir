@@ -34,7 +34,7 @@
             "url": "https://www.medizininformatik-initiative.de/fhir/core/modul-prozedur/StructureDefinition/Durchfuehrungsabsicht",
             "valueCoding": {
               "system": "http://snomed.info/sct",
-              "version": "20230731",
+              "version": "http://snomed.info/sct/900000000000207008/version/20230731",
               "code": "264931009",
               "display": "Symptomatic"
             }
@@ -52,7 +52,7 @@
           "coding": [
             {
               "system": "http://snomed.info/sct",
-              "version": "20230731",
+              "version": "http://snomed.info/sct/900000000000207008/version/20230731",
               "code": "18629005",
               "display": "18629005"
             }
@@ -63,7 +63,7 @@
           "coding": [
             {
               "system": "http://snomed.info/sct",
-              "version": "20230731",
+              "version": "http://snomed.info/sct/900000000000207008/version/20230731",
               "code": "182836005",
               "display": "182836005"
             },
@@ -87,7 +87,7 @@
             "coding": [
               {
                 "system": "http://snomed.info/sct",
-                "version": "20230731",
+                "version": "http://snomed.info/sct/900000000000207008/version/20230731",
                 "code": "19715009",
                 "display": "19715009"
               }

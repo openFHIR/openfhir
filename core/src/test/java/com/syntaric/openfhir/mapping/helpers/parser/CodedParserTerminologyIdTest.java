@@ -58,6 +58,21 @@ class CodedParserTerminologyIdTest {
         assertReadsSystemAndVersion(ATC + " (2024)", SNOMED + " (20230731)");
     }
 
+    /** A SNOMED version URI, as written to openEHR, comes back whole as the {@code Coding.version}. */
+    @Test
+    void readsASnomedVersionUri() {
+        final String version = "http://snomed.info/sct/900000000000207008/version/20230731";
+        final JsonObject flat = codedText(SNOMED + "(" + version + ")", SNOMED + "(" + version + ")");
+
+        final Coding coding = (Coding) parser.coding(List.of(), flat, 0, PATH).getData();
+        assertEquals(SNOMED, coding.getSystem());
+        assertEquals(version, coding.getVersion());
+
+        final CodeableConcept concept = (CodeableConcept) parser.codeableConcept(List.of(), flat, 0, PATH)
+                .getData();
+        assertEquals(version, concept.getCoding().get(1).getVersion());
+    }
+
     @Test
     void withoutVersionTheIdIsTheSystem() {
         final JsonObject flat = codedText(ATC, SNOMED);

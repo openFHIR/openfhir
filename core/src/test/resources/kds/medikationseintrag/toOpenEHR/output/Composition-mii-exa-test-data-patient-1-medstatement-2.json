@@ -340,7 +340,7 @@
                     "_type" : "CODE_PHRASE",
                     "terminology_id" : {
                       "_type" : "TERMINOLOGY_ID",
-                      "value" : "http://snomed.info/sct(20230731)"
+                      "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                     },
                     "code_string" : "703917001"
                   }
@@ -414,7 +414,7 @@
                   "_type" : "CODE_PHRASE",
                   "terminology_id" : {
                     "_type" : "TERMINOLOGY_ID",
-                    "value" : "http://snomed.info/sct(20230731)"
+                    "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                   },
                   "code_string" : "47625008",
                   "preferred_term" : "Intravenous route (qualifier value)"
@@ -458,7 +458,7 @@
                   "_type" : "CODE_PHRASE",
                   "terminology_id" : {
                     "_type" : "TERMINOLOGY_ID",
-                    "value" : "http://snomed.info/sct(20230731)"
+                    "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
                   },
                   "code_string" : "13420004",
                   "preferred_term" : "Post measles otitis media (disorder)"
