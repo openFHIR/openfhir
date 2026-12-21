@@ -66,10 +66,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `CLUSTER.medication.v2`, are skipped where a mapping writes them directly under the outer one. Fix: write every
   step from the archetype root, here `data[at0001]/events[at0002]/data[at0003]/items[...]`, and every nested
   cluster. Bare RM attributes the template does not model (`null_flavour`, `links`, ...) still resolve
-- An openEHR condition (of a mapping or of the preprocessor) whose `targetRoot` or `targetRoot` + `targetAttribute`
-  is not in the template is no longer evaluated against the root's own value. The mapping it guards (for a
-  preprocessor condition, every mapping of the model mapper) is skipped, with a warning like the one above
-  (`openEHR condition path '<path>' does not exist in the template ...`)
+- An openEHR condition (of a mapping or of the preprocessor) whose path is not in the template is no longer evaluated
+  against the root's own value:
+  - a `targetAttribute` the template doesn't have is left out of the condition, with the warning
+    `openEHR condition path '<path>' does not exist in the template ...; the condition is evaluated without it.` No
+    composition of the template can hold it, so the outcome is the same; with none left, `empty` holds and
+    `not empty` and `one of` do not
+  - a `targetRoot` the template doesn't have skips the mapping the condition guards (for a preprocessor condition,
+    every mapping of the model mapper), with a warning like the one above
 - `//` in an openEHR path is no longer read as `/`. A model mapper is rejected on upload when `//` (outside a
   predicate) appears in an `openehr` path, an openEHR condition's `targetRoot`/`targetAttribute(s)`, a manual
   `openehr` path or a preprocessor hierarchy path. One already stored is reported as unresolved. A relative path

@@ -1,7 +1,9 @@
 package com.syntaric.openfhir.mapping.helpers;
 
+import com.google.gson.JsonObject;
 import com.syntaric.openfhir.fc.schema.model.Condition;
 import com.syntaric.openfhir.fc.schema.model.FhirConnectModel;
+import com.syntaric.openfhir.util.OpenEhrConditionEvaluator;
 import com.syntaric.openfhir.util.OpenFhirStringUtils;
 import com.syntaric.openfhir.util.OpenFhirTestUtility;
 import java.util.List;
@@ -15,9 +17,11 @@ import org.junit.Test;
 import org.openehr.schemas.v1.TemplateDocument;
 
 /**
- * An openEHR condition whose path is not in the template is never evaluated against another key: it is reported,
- * and the mapping it guards (for a preprocessor condition: every mapping of the model mapper) is skipped, as a
- * mapping whose own openEHR path is not in the template.
+ * An openEHR condition whose path is not in the template is never evaluated against another key; it is reported. A
+ * targetAttribute that is not in the template is left out of the condition: no composition of the template can hold
+ * it, so the condition is the same without it, for every operator. A targetRoot that is not in the template leaves
+ * nothing to evaluate against: the mapping it guards (for a preprocessor condition, every mapping of the model mapper)
+ * is skipped, as a mapping whose own openEHR path is not in the template.
  */
 public class ConditionPathUnresolvedTest {
 
@@ -36,15 +40,16 @@ public class ConditionPathUnresolvedTest {
     }
 
     @Test
-    public void conditionAttributeSkippingALevel_skipsTheMapping() {
+    public void conditionAttributeSkippingALevel_isLeftOutOfTheCondition() {
         // items[at0004] is below the event's data[at0001], not a child of the event
         final MappingHelper helper = helpers(condition("$archetype/data[at0002]/events[at0003]", "items[at0004]"),
                                              null).get(0);
 
-        Assert.assertTrue(helper.isOpenEhrPathUnresolved());
+        Assert.assertFalse(helper.isOpenEhrPathUnresolved());
+        Assert.assertEquals(List.of(), helper.getOpenEhrConditions().get(0).getTargetAttributesFlatPath());
         Assert.assertEquals(List.of("Mapping 'weight' of model mapper 'OBSERVATION.body_weight.v2': openEHR condition "
                                             + "path '" + EVENT + "/items[at0004]' does not exist in the template "
-                                            + "('items[at0004]' not found); the mapping is skipped."),
+                                            + "('items[at0004]' not found); the condition is evaluated without it."),
                             helper.getConstructionIssues());
     }
 
@@ -81,26 +86,84 @@ public class ConditionPathUnresolvedTest {
     }
 
     @Test
-    public void preprocessorConditionNotInTemplate_skipsEveryMappingOfTheModel() {
+    public void preprocessorConditionRootNotInTemplate_skipsEveryMappingOfTheModel() {
+        // events[at0003] is below the archetype's data[at0002], not a child of the archetype root
         final List<MappingHelper> helpers = helpers(null,
-                                                    condition("$archetype/data[at0002]/events[at0003]",
-                                                              "items[at0004]"));
+                                                    condition("$archetype/events[at0003]",
+                                                              "data[at0001]/items[at0004]"));
 
         Assert.assertEquals(2, helpers.size());
         Assert.assertTrue(helpers.stream().allMatch(MappingHelper::isOpenEhrPathUnresolved));
         // reported once, on the first helper
         Assert.assertEquals(List.of("Preprocessor openEHR condition of model mapper 'OBSERVATION.body_weight.v2': "
-                                            + "path '" + EVENT + "/items[at0004]' does not exist in the template "
-                                            + "('items[at0004]' not found); the mappings of the model mapper are "
+                                            + "path '" + ARCHETYPE + "/events[at0003]' does not exist in the template "
+                                            + "('events[at0003]' not found); the mappings of the model mapper are "
                                             + "skipped."),
                             helpers.get(0).getConstructionIssues());
         Assert.assertNull(helpers.get(1).getConstructionIssues());
     }
 
-    private static Condition condition(final String targetRoot, final String targetAttribute) {
+    @Test
+    public void conditionAttributesPartlyNotInTemplate_dropsThoseAndKeepsTheMapping() {
+        // items[at0004] is not a child of the event; the attribute that is in the template still guards the mapping
+        final MappingHelper helper = helpers(condition("$archetype/data[at0002]/events[at0003]",
+                                                       "data[at0001]/items[at0004]", "items[at0004]"), null).get(0);
+
+        Assert.assertFalse(helper.isOpenEhrPathUnresolved());
+        Assert.assertEquals(List.of("weight"), helper.getOpenEhrConditions().get(0).getTargetAttributesFlatPath());
+        Assert.assertEquals(List.of("Mapping 'weight' of model mapper 'OBSERVATION.body_weight.v2': openEHR condition "
+                                            + "path '" + EVENT + "/items[at0004]' does not exist in the template "
+                                            + "('items[at0004]' not found); the condition is evaluated without it."),
+                            helper.getConstructionIssues());
+    }
+
+    @Test
+    public void conditionAttributesNoneInTemplate_emptyHolds_notEmptyAndOneOfDoNot() {
+        final JsonObject flat = new JsonObject();
+        flat.addProperty("growth_chart/body_weight/any_event:0/weight|magnitude", 70);
+        flat.addProperty("growth_chart/body_weight/any_event:0/weight|unit", "kg");
+        final OpenEhrConditionEvaluator evaluator = new OpenEhrConditionEvaluator(new OpenFhirStringUtils());
+
+        for (final String operator : List.of("empty", "not empty", "one of")) {
+            final Condition condition = condition("$archetype/data[at0002]/events[at0003]",
+                                                  "items[at0004]", "items[at0005]")
+                    .withOperator(operator)
+                    .withCriterias("70");
+            final MappingHelper helper = helpers(condition, null).get(0);
+
+            // the mapping is kept; no composition of the template has either attribute
+            Assert.assertFalse(operator, helper.isOpenEhrPathUnresolved());
+            Assert.assertEquals(operator, 2, helper.getConstructionIssues().size());
+            Assert.assertTrue(operator, helper.getConstructionIssues().stream()
+                    .allMatch(issue -> issue.endsWith("; the condition is evaluated without it.")));
+            final JsonObject split = evaluator.splitByOpenEhrCondition(flat,
+                                                                       helper.getOpenEhrConditions().get(0));
+            Assert.assertEquals(operator, "empty".equals(operator),
+                                split.has("growth_chart/body_weight/any_event:0/weight|magnitude"));
+        }
+    }
+
+    @Test
+    public void preprocessorConditionAttributesPartlyNotInTemplate_keepsTheMappingsOfTheModel() {
+        final List<MappingHelper> helpers = helpers(null,
+                                                    condition("$archetype/data[at0002]/events[at0003]",
+                                                              "data[at0001]/items[at0004]", "items[at0004]"));
+
+        Assert.assertTrue(helpers.stream().noneMatch(MappingHelper::isOpenEhrPathUnresolved));
+        Assert.assertEquals(List.of("weight"),
+                            helpers.get(1).getPreprocessorOpenEhrCondition().getTargetAttributesFlatPath());
+        // reported once, on the first helper
+        Assert.assertEquals(List.of("Preprocessor openEHR condition of model mapper 'OBSERVATION.body_weight.v2': "
+                                            + "path '" + EVENT + "/items[at0004]' does not exist in the template "
+                                            + "('items[at0004]' not found); the condition is evaluated without it."),
+                            helpers.get(0).getConstructionIssues());
+        Assert.assertNull(helpers.get(1).getConstructionIssues());
+    }
+
+    private static Condition condition(final String targetRoot, final String... targetAttributes) {
         return new Condition()
                 .withTargetRoot(targetRoot)
-                .withTargetAttributes(List.of(targetAttribute))
+                .withTargetAttributes(List.of(targetAttributes))
                 .withOperator("not empty");
     }
 

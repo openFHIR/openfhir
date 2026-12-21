@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.syntaric.openfhir.util.OpenEhrConditionEvaluator;
 import com.syntaric.openfhir.util.OpenFhirStringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -237,22 +238,26 @@ public class HelpersCreator {
                             flatPathResult.unresolvedSegment()));
                 }
                 final List<UnresolvedPath> preprocessorUnresolved = new ArrayList<>();
-                mappingHelper.setPreprocessorOpenEhrCondition(
-                        handlePreprocessorOpenEhrCondition(fhirConnectModel,
-                                webTemplate,
-                                fullSlotPath,
-                                preprocessorUnresolved));
+                final Condition preprocessorCondition = handlePreprocessorOpenEhrCondition(fhirConnectModel,
+                        webTemplate,
+                        fullSlotPath,
+                        preprocessorUnresolved);
+                mappingHelper.setPreprocessorOpenEhrCondition(preprocessorCondition);
                 if (!preprocessorUnresolved.isEmpty()) {
-                    // the condition can't be evaluated against the template, so none of the model's mappings apply
-                    mappingHelper.setOpenEhrPathUnresolved(true);
+                    final boolean skips = rootUnresolved(preprocessorUnresolved);
+                    if (skips) {
+                        // the condition can't be evaluated against the template, so none of the model's mappings apply
+                        mappingHelper.setOpenEhrPathUnresolved(true);
+                    }
                     // it belongs to the model mapper as a whole: reported once, on its first helper
                     if (!preprocessorConditionReported
                             && (parentHelper == null || !parentHelper.isOpenEhrPathUnresolved())) {
-                        final UnresolvedPath unresolved = preprocessorUnresolved.get(0);
-                        constructionIssue(mappingHelper, String.format(
+                        preprocessorUnresolved.forEach(unresolved -> constructionIssue(mappingHelper, String.format(
                                 "Preprocessor openEHR condition of model mapper '%s': path '%s' does not exist in the "
-                                        + "template ('%s' not found); the mappings of the model mapper are skipped.",
-                                modelName(fhirConnectModel), unresolved.path(), unresolved.segment()));
+                                        + "template ('%s' not found); %s",
+                                modelName(fhirConnectModel), unresolved.path(), unresolved.segment(),
+                                skips ? "the mappings of the model mapper are skipped."
+                                        : "the condition is evaluated without it.")));
                     }
                     preprocessorConditionReported = true;
                 }
@@ -610,17 +615,21 @@ public class HelpersCreator {
                     null, webTemplate, unresolved);
             mappingHelper.setOpenEhrConditions(List.of(amendedOpenEhrCondition));
             if (!unresolved.isEmpty()) {
-                // never evaluated against another key: the mapping it guards is skipped, as for its own path; one
-                // that is skipped already (its path, its parent's or the preprocessor's) is not reported again
+                // never evaluated against another key: without its targetRoot, the mapping it guards is skipped, as
+                // for its own path; one that is skipped already (its path, its parent's or the preprocessor's) is not
+                // reported again
+                final boolean skips = rootUnresolved(unresolved);
                 final boolean skippedAlready = mappingHelper.isOpenEhrPathUnresolved()
                         || (parentHelper != null && parentHelper.isOpenEhrPathUnresolved());
-                mappingHelper.setOpenEhrPathUnresolved(true);
+                if (skips) {
+                    mappingHelper.setOpenEhrPathUnresolved(true);
+                }
                 if (!skippedAlready) {
                     unresolved.forEach(path -> constructionIssue(mappingHelper, String.format(
                             "Mapping '%s' of model mapper '%s': openEHR condition path '%s' does not exist in the "
-                                    + "template ('%s' not found); the mapping is skipped.",
-                            mapping.getName(), modelName, path.path(),
-                            path.segment())));
+                                    + "template ('%s' not found); %s",
+                            mapping.getName(), modelName, path.path(), path.segment(),
+                            skips ? "the mapping is skipped." : "the condition is evaluated without it.")));
                 }
             }
         }
@@ -696,7 +705,7 @@ public class HelpersCreator {
                 aqlToFlatPathConverter.resolveAttribute(combined, null, webTemplate);
         if (resolved != null && resolved.unresolvedSegment() != null && unresolved != null) {
             // the holder is not in the template, or its data value has no such attribute
-            unresolved.add(new UnresolvedPath(combined, resolved.unresolvedSegment()));
+            unresolved.add(new UnresolvedPath(combined, resolved.unresolvedSegment(), true));
         }
         if (resolved != null && resolved.attribute() != null && resolved.unresolvedSegment() == null) {
             final String relative = resolved.flatPath().equals(rootResult.flatPath())
@@ -721,7 +730,7 @@ public class HelpersCreator {
         final AqlToFlatPathConverter.Result attrResult = aqlToFlatPathConverter.convert(combined, webTemplate);
         if (attrResult.unresolvedSegment() != null && unresolved != null
                 && (resolved == null || resolved.unresolvedSegment() == null)) {
-            unresolved.add(new UnresolvedPath(combined, attrResult.unresolvedSegment()));
+            unresolved.add(new UnresolvedPath(combined, attrResult.unresolvedSegment(), true));
         }
         return attrResult.flatPath().replace(rootResult.flatPath() + "/", "");
     }
@@ -741,7 +750,11 @@ public class HelpersCreator {
     /**
      * As {@link #amendCondition(Condition, String, String, MappingHelper, String, boolean, String, WebTemplate)},
      * adding to {@code unresolved} (when given) every openEHR path of the condition, its targetRoot or a
-     * targetRoot + targetAttribute, that is not in the template.
+     * targetRoot + targetAttribute, that is not in the template. A targetAttribute that is not in the template gets
+     * no flat path: no composition of the template can hold it, so as {@link OpenEhrConditionEvaluator} combines the
+     * attributes ({@code empty} when all are absent, {@code not empty} and {@code one of} when any is present or
+     * matches) the condition is the same without it. The spec does not cover a condition path the template doesn't
+     * have (FHIRConnect {@code basics/Conditions.adoc}).
      */
     Condition amendCondition(final Condition originalCondition,
                              final String coreResource,
@@ -772,7 +785,7 @@ public class HelpersCreator {
                         aqlToFlatPathConverter.convert(amendedTargetRoot, webTemplate);
                 amendedCondition.setTargetRootFlatPath(rootResult.flatPath());
                 if (rootResult.unresolvedSegment() != null && unresolved != null) {
-                    unresolved.add(new UnresolvedPath(amendedTargetRoot, rootResult.unresolvedSegment()));
+                    unresolved.add(new UnresolvedPath(amendedTargetRoot, rootResult.unresolvedSegment(), false));
                 }
 
                 // may legitimately be null on an attribute-less condition; FhirConditionEvaluator
@@ -783,10 +796,17 @@ public class HelpersCreator {
                     if (!StringUtils.isNotBlank(targetAttribute)) {
                         continue;
                     }
-                    // below a targetRoot that is not in the template, only the root is reported
-                    amendedCondition.getTargetAttributesFlatPath().add(
-                            conditionAttributeFlatPath(amendedTargetRoot, rootResult, targetAttribute, webTemplate,
-                                                       rootResult.unresolvedSegment() == null ? unresolved : null));
+                    // below a targetRoot that is not in the template, only the root is reported; an attribute is
+                    // left out whether or not the caller collects the reports
+                    final List<UnresolvedPath> attributeUnresolved = new ArrayList<>();
+                    final String attributeFlatPath = conditionAttributeFlatPath(amendedTargetRoot, rootResult,
+                            targetAttribute, webTemplate,
+                            rootResult.unresolvedSegment() == null ? attributeUnresolved : null);
+                    if (attributeUnresolved.isEmpty()) {
+                        amendedCondition.getTargetAttributesFlatPath().add(attributeFlatPath);
+                    } else if (unresolved != null) {
+                        unresolved.addAll(attributeUnresolved);
+                    }
                 }
             }
         }
@@ -838,9 +858,22 @@ public class HelpersCreator {
         return StringUtils.removeEnd(parent, "/") + "/" + StringUtils.removeStart(child, "/");
     }
 
-    /** An openEHR path that is not in the template, and the step of it that was not found. */
-    record UnresolvedPath(String path, String segment) {
+    /**
+     * An openEHR path that is not in the template, and the step of it that was not found; {@code attribute} when it
+     * is a condition's targetRoot + targetAttribute rather than a targetRoot.
+     */
+    record UnresolvedPath(String path, String segment, boolean attribute) {
 
+    }
+
+    /**
+     * Whether an openEHR condition with these unresolved paths has nothing to be evaluated against: its targetRoot is
+     * not in the template. Its targetAttributes that are not in the template are left out of it instead, even all of
+     * them: with none, {@code empty} holds and {@code not empty} and {@code one of} do not, as for any composition of
+     * the template.
+     */
+    private static boolean rootUnresolved(final List<UnresolvedPath> unresolved) {
+        return unresolved.stream().anyMatch(path -> !path.attribute());
     }
 
     String getRelativeFhirPath(final String coreResource,
