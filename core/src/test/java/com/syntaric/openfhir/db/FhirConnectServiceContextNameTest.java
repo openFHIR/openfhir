@@ -214,6 +214,36 @@ public class FhirConnectServiceContextNameTest {
                              "A context mapper with the name 'growth.context' already exists."), e.getMessages());
     }
 
+    /**
+     * The bootstrap finds the stored context a sub-context file updates by its name. That lookup has to compare names
+     * the way the uniqueness check does, or a file whose name differs from its stored version only in case or in
+     * spaces and underscores is taken for a create and refused because of its own stored version.
+     */
+    @Test
+    public void aContextFoundByANameDifferingOnlyInCaseAndSpacesIsUpdatable() throws Exception {
+        store("ctx-1", root("summary.context", "Summary"));
+        store("ctx-2", sub("Problem List", "Problem List"));
+
+        final FhirConnectContextEntity found = service.findContextByName("problem_list");
+
+        assertEquals("ctx-2", found == null ? null : found.getId());
+        final FhirConnectContextEntity saved = service.upsertContextMapper(sub("problem_list", "Problem List"),
+                                                                           found.getId(), "req");
+        assertEquals("ctx-2", saved.getId());
+    }
+
+    /**
+     * Of two contexts stored under the same name before it had to be unique, the one spelled exactly as asked wins.
+     */
+    @Test
+    public void aLookupByNamePrefersTheExactSpelling() throws Exception {
+        store("ctx-1", sub("problem_list", "Problem List"));
+        store("ctx-2", sub("Problem List", "Problem List"));
+
+        assertEquals("ctx-2", service.findContextByName("Problem List").getId());
+        assertEquals("ctx-1", service.findContextByName("problem_list").getId());
+    }
+
     private void store(final String id, final FhirConnectContext context) {
         stored.add(FhirConnectContextEntity.builder().id(id).fhirConnectContext(context).build());
     }

@@ -343,6 +343,11 @@ public class FhirConnectService {
                 .orElse(null);
     }
 
+    /**
+     * The context mapper with this metadata.name, compared the way the uniqueness check compares names (see
+     * {@link OpenFhirMappingContext#subContextKey(String)}), so the context a name is refused for is the one found.
+     * Of contexts stored under the same name before it had to be unique, the one spelled exactly so wins.
+     */
     public FhirConnectContextEntity findContextByName(final String name) {
         if (name == null) {
             return null;
@@ -351,12 +356,23 @@ public class FhirConnectService {
         if (byTenant == null) {
             return null;
         }
-        return byTenant.stream()
-                .filter(entity -> entity.getFhirConnectContext() != null
-                        && entity.getFhirConnectContext().getMetadata() != null
-                        && name.equals(entity.getFhirConnectContext().getMetadata().getName()))
-                .findFirst()
-                .orElse(null);
+        final String key = OpenFhirMappingContext.subContextKey(name);
+        FhirConnectContextEntity found = null;
+        for (final FhirConnectContextEntity entity : byTenant) {
+            final String stored = entity.getFhirConnectContext() == null
+                    || entity.getFhirConnectContext().getMetadata() == null
+                    ? null : entity.getFhirConnectContext().getMetadata().getName();
+            if (stored == null || !key.equals(OpenFhirMappingContext.subContextKey(stored))) {
+                continue;
+            }
+            if (name.equals(stored)) {
+                return entity;
+            }
+            if (found == null) {
+                found = entity;
+            }
+        }
+        return found;
     }
 
     public List<FhirConnectContextEntity> allUserContextEntities() {
