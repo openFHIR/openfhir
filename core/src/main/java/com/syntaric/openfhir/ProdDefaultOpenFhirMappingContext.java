@@ -3,7 +3,6 @@ package com.syntaric.openfhir;
 import com.syntaric.openfhir.db.entity.FhirConnectContextEntity;
 import com.syntaric.openfhir.db.entity.FhirConnectModelEntity;
 import com.syntaric.openfhir.fc.OpenFhirFhirConnectModelMapper;
-import com.syntaric.openfhir.fc.schema.context.Context;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
 import com.syntaric.openfhir.fc.schema.model.FhirConnectModel;
 import com.syntaric.openfhir.manager.FhirConnectManager;
@@ -117,19 +116,6 @@ public class ProdDefaultOpenFhirMappingContext extends OpenFhirMappingContext {
      */
     protected JoinedModels loadJoinedModels(final FhirConnectContext context) {
         return joinModels(contextName(context), context.getContext(), this::findModels);
-    }
-
-    /**
-     * Same as {@link #loadJoinedModels(FhirConnectContext)} without the issues: names that resolve to no stored
-     * model mapper are left out, and logged, not collected, so no request reports them. Kept, protected, only so a
-     * subclass built against the previous version still compiles.
-     *
-     * @deprecated use {@link #loadJoinedModels(FhirConnectContext)}, which also returns the issues to report
-     */
-    @Deprecated(forRemoval = true)
-    protected List<OpenFhirFhirConnectModelMapper> prepareJoinedModels(final Context context) {
-        final String templateId = context.getTemplate() == null ? null : context.getTemplate().getId();
-        return joinModels(templateId, context, this::findModels).mappers();
     }
 
     private List<FhirConnectModel> findModels(final List<String> names) {
