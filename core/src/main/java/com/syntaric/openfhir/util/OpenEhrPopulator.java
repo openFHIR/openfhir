@@ -476,8 +476,11 @@ public class OpenEhrPopulator {
             final String translatedSystem = translated != null && StringUtils.isNotBlank(translated.getSystem())
                     ? translated.getSystem() : null;
             final String unitsSystem = translatedSystem != null || codeTranslated ? translatedSystem : system;
-            if (StringUtils.isNotBlank(unit) && StringUtils.isNotBlank(unitsSystem)) {
-                addToConstructingFlat(path + "|units_system", unitsSystem, flat);
+            // An earlier Quantity on this path may have left a units_system, which would qualify the new unit. A
+            // Quantity with no unit leaves the earlier unit in place, and its system with it.
+            if (StringUtils.isNotBlank(unit)) {
+                flat.remove(path + "|units_system");
+                addToConstructingFlat(path + "|units_system", StringUtils.defaultIfBlank(unitsSystem, null), flat);
             }
             return true;
         } else if (isRatio(value)) {

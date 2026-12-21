@@ -171,6 +171,39 @@ public class OpenEhrPopulatorUnitsSystemTest {
         }
     }
 
+    /**
+     * Two Quantities can resolve to one DV_QUANTITY, the second overwriting the first. Its unit must not stay
+     * qualified by the first one's system.
+     */
+    @Test
+    public void overwritingUnitDropsThePreviousUnitsSystem() {
+        final org.hl7.fhir.r4.model.Quantity first = new org.hl7.fhir.r4.model.Quantity();
+        first.setValue(new BigDecimal("120")).setCode(MM_HG_SNOMED).setSystem(SNOMED);
+        final org.hl7.fhir.r4.model.Quantity second = new org.hl7.fhir.r4.model.Quantity();
+        second.setValue(new BigDecimal("500")).setCode("mg");
+
+        final JsonObject flat = quantityFor(first);
+        populator.setOpenEhrValue(null, PATH, second, FhirConnectConst.DV_QUANTITY, false, flat, null, null);
+
+        Assert.assertEquals("mg", flat.get(PATH + "|unit").getAsString());
+        Assert.assertFalse(flat.toString(), flat.has(PATH + "|units_system"));
+    }
+
+    /** A second Quantity with no unit leaves the first one's unit in place, so its system stays with it. */
+    @Test
+    public void overwriteWithoutUnitKeepsTheUnitsSystem() {
+        final org.hl7.fhir.r4.model.Quantity first = new org.hl7.fhir.r4.model.Quantity();
+        first.setValue(new BigDecimal("120")).setCode(MM_HG_SNOMED).setSystem(SNOMED);
+        final org.hl7.fhir.r4.model.Quantity second = new org.hl7.fhir.r4.model.Quantity();
+        second.setValue(new BigDecimal("500"));
+
+        final JsonObject flat = quantityFor(first);
+        populator.setOpenEhrValue(null, PATH, second, FhirConnectConst.DV_QUANTITY, false, flat, null, null);
+
+        Assert.assertEquals(MM_HG_SNOMED, flat.get(PATH + "|unit").getAsString());
+        Assert.assertEquals(SNOMED, flat.get(PATH + "|units_system").getAsString());
+    }
+
     /** The bounds of a DV_INTERVAL&lt;DV_QUANTITY&gt; are DV_QUANTITYs and carry their system too. */
     @Test
     public void rangeBoundsCarryTheirUnitsSystem() {
