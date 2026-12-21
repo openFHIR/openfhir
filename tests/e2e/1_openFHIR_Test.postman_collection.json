@@ -353,6 +353,49 @@
      "response": []
     },
     {
+     "name": "Persist Context Mapper With Taken Name",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "pm.test(\"Status code is 400\", function () {",
+         "    pm.response.to.have.status(400);",
+         "    const response = pm.response.json();",
+         "    pm.expect(response).to.eql([\"A context mapper with the name 'Growth chart' already exists.\"]);",
+         "});"
+        ],
+        "type": "text/javascript",
+        "packages": {}
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [],
+      "body": {
+       "mode": "raw",
+       "raw": "grammar: FHIRConnect/v0.0.1\ntype: context\nmetadata:\n  name: \"Growth chart\"\n  version: 0.0.1a # version of this particular mapping\nspec: # schema specific to the FHIRConnect v0.0.1 engine\n  system: FHIR\n  version: R4\n\ncontext:\n  profile:\n    url: \"Bundle\"\n  template:\n    id: \"Growth chart other\"\n  archetypes:\n    - \"OBSERVATION.body_weight.v2\"\n    - \"OBSERVATION.height.v2\"\n    - \"OBSERVATION.body_mass_index.v2\"\n    - \"OBSERVATION.head_circumference.v1\"\n    - \"openEHR-EHR-COMPOSITION.growth_chart.v0\"\n  start: \"openEHR-EHR-COMPOSITION.growth_chart.v0\"",
+       "options": {
+        "raw": {
+         "language": "text"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/fc/context",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "fc",
+        "context"
+       ]
+      }
+     },
+     "response": []
+    },
+    {
      "name": "Persist Model Mapper Growth Chart",
      "event": [
       {

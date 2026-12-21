@@ -24,6 +24,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `http://snomed.info/sct (20230731)`. To FHIR, `Coding.version` is therefore the same URI again. Compositions
   stored by earlier versions (spaced form, date only) still map. AQL or other queries that match
   `terminology_id/value` against the old form need updating
+- a context mapper's `metadata.name` must be unique within a tenant, as the FHIRConnect spec requires. Creating a
+  root context, or renaming any context on update, to a name another context mapper already has is now refused
+  with `400` (`A context mapper with the name '<name>' already exists.`); sub-context creates were already checked.
+  Names that differ only in case or in spaces versus underscores (`Problem List`, `problem_list`) count as the same,
+  as a `slotContext` cannot tell them apart. **May break loading mappings that worked before:**
+  - an existing database is unaffected: contexts already stored under a shared name stay, and stay updatable
+  - a fresh database, a new tenant, or a purge followed by a new bootstrap refuses the second context of such a
+    pair. On bootstrap that file is logged as failed, startup goes on, and it fails again on every restart. The
+    file order is not defined, so which one of the pair is kept can differ between deployments. In the mapping
+    library, `KDS/person` and `KDS/person_pseudo` are both named `KDS_Person.context`: rename one
+  - like the template check, it is not enforced against concurrent writes from several nodes
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently
