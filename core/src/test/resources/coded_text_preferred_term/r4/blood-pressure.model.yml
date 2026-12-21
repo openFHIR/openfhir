@@ -1,0 +1,27 @@
+grammar: FHIRConnect/v0.0.1
+type: model
+metadata:
+  name:  OBSERVATION.blood_pressure.v2
+  version: 0.0.1a
+spec:
+  system: FHIR
+  version: R4
+  openEhrConfig:
+    archetype: openEHR-EHR-OBSERVATION.blood_pressure.v2
+  fhirConfig:
+    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation
+
+# Both protocol elements are DV_CODED_TEXT with local codes.
+mappings:
+
+  # CodeableConcept: coding.display <-> defining_code/preferred_term, text <-> value.
+  - name: "method"
+    with:
+      fhir: "$resource.method"
+      openehr: "$archetype/protocol[at0011]/items[at1035]"
+
+  # Coding: display <-> value.
+  - name: "cuffSize"
+    with:
+      fhir: "$resource.bodySite.coding"
+      openehr: "$archetype/protocol[at0011]/items[at0013]"

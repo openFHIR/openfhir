@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     file order is not defined, so which one of the pair is kept can differ between deployments. In the mapping
     library, `KDS/person` and `KDS/person_pseudo` are both named `KDS_Person.context`: rename one
   - like the template check, it is not enforced against concurrent writes from several nodes
+- a FHIR CodeableConcept's `coding.display` now pairs with `DV_CODED_TEXT` `defining_code/preferred_term`, as the
+  FHIRConnect spec defines; `text` still pairs with `value`
+  - to openEHR: the first coding's `display` is written as `preferred_term`, in a Composition only: the flat format
+    has no place for it. A code the terminology translation replaces takes the target's display, or none. A later
+    mapping that writes another code to the element drops the term; a term that cannot be set is reported as a
+    warning issue
+  - to FHIR: `coding.display` is the `preferred_term` when the composition has one, else the `value` as before, so
+    flat input is unchanged
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently

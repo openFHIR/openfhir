@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.syntaric.openfhir.fc.FhirConnectConst;
 import com.syntaric.openfhir.fc.schema.terminology.Terminology;
+import com.syntaric.openfhir.mapping.helpers.CodedTextPreferredTerms;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.terminology.OfCoding;
 import com.syntaric.openfhir.terminology.TerminologyTranslatorInterface;
@@ -102,6 +103,28 @@ public class OpenEhrPopulator {
                                 final JsonObject constructingFlat,
                                 final Terminology terminology,
                                 final List<OfCoding> availableCodings) {
+        // a caller without the call's preferred terms: a CodeableConcept's display is not kept as one
+        setOpenEhrValue(mappingHelper, openEhrPath, extractedValue, openEhrType, isMultipleTypes, constructingFlat,
+                        terminology, availableCodings, new CodedTextPreferredTerms());
+    }
+
+    /**
+     * As {@link #setOpenEhrValue(MappingHelper, String, IBase, String, boolean, JsonObject, Terminology, List)},
+     * holding the preferred term of a DV_CODED_TEXT written from a CodeableConcept in {@code preferredTerms}, which
+     * the flat format has no place for; see {@link CodedTextPreferredTerms}. A write over a coded text's defining
+     * code drops the term held for it.
+     */
+    public void setOpenEhrValue(final MappingHelper mappingHelper,
+                                String openEhrPath,
+                                final IBase extractedValue,
+                                final String openEhrType,
+                                final boolean isMultipleTypes,
+                                final JsonObject constructingFlat,
+                                final Terminology terminology,
+                                final List<OfCoding> availableCodings,
+                                final CodedTextPreferredTerms preferredTerms) {
+        final CodedTextPreferredTerms.Snapshot termsBefore = preferredTerms.snapshot(constructingFlat, openEhrPath);
+
         prePostOpenEhrPopulatorInterface.prePopulateElement(mappingHelper,
                                                             openEhrPath,
                                                             extractedValue,
@@ -114,7 +137,7 @@ public class OpenEhrPopulator {
 
         setOpenEhrValueInternal(mappingHelper, openEhrPath, extractedValue, openEhrType, isMultipleTypes,
                                 constructingFlat, terminology,
-                                availableCodings);
+                                availableCodings, preferredTerms);
 
         final List<String> toPaths = constructingFlat.keySet().stream()
                 .filter(k -> !keysBefore.contains(k))
@@ -132,6 +155,8 @@ public class OpenEhrPopulator {
                                                              availableCodings,
                                                              toPaths,
                                                              added);
+
+        preferredTerms.clearOverwritten(constructingFlat, termsBefore);
     }
 
 
@@ -142,7 +167,8 @@ public class OpenEhrPopulator {
                                          final boolean isMultipleTypes,
                                          final JsonObject constructingFlat,
                                          final Terminology terminology,
-                                         final List<OfCoding> availableCodings) {
+                                         final List<OfCoding> availableCodings,
+                                         final CodedTextPreferredTerms preferredTerms) {
 
 
         if (openEhrType == null) {
@@ -239,7 +265,7 @@ public class OpenEhrPopulator {
             case FhirConnectConst.DV_CODED_TEXT:
                 final boolean addedCodeText = handleDvCodedText(mappingHelper, openEhrPath, extractedValue,
                                                                 isMultipleTypes, constructingFlat,
-                                                                terminology);
+                                                                terminology, preferredTerms);
                 if (addedCodeText) {
                     return;
                 }
@@ -253,14 +279,14 @@ public class OpenEhrPopulator {
             case FhirConnectConst.CODE_PHRASE:
                 final boolean addedCode = handleCodePhrase(mappingHelper, openEhrPath, extractedValue, isMultipleTypes,
                                                            constructingFlat, openEhrType,
-                                                           terminology, availableCodings);
+                                                           terminology, availableCodings, preferredTerms);
                 if (addedCode) {
                     return;
                 }
             case FhirConnectConst.DV_TEXT:
                 if (isCodeableConcept(extractedValue) && !getCodeableConceptCodings(extractedValue).isEmpty()) {
                     handleDvCodedText(mappingHelper, openEhrPath, extractedValue, isMultipleTypes, constructingFlat,
-                                      terminology);
+                                      terminology, preferredTerms);
                 } else if (isCodeableConcept(extractedValue) && StringUtils.isNotEmpty(
                         getCodeableConceptText(extractedValue))) {
                     addValuePerFhirType(mappingHelper, primitiveStringValue(getCodeableConceptText(extractedValue)),
@@ -872,7 +898,8 @@ public class OpenEhrPopulator {
     private boolean handleDvCodedText(final MappingHelper mappingHelper, final String elementPath,
                                       final IBase value, final boolean isMultipleTypes,
                                       final JsonObject flat,
-                                      final Terminology terminology) {
+                                      final Terminology terminology,
+                                      final CodedTextPreferredTerms preferredTerms) {
         final boolean mergedPair = isMultipleTypes && isMergedCodedTextChoice(mappingHelper);
         final boolean isChoice = isMultipleTypes && !mergedPair;
         String path = elementPath;
@@ -886,9 +913,11 @@ public class OpenEhrPopulator {
             if (!codings.isEmpty()) {
                 // Handle the first coding as the primary coded text
                 IBaseCoding primaryCoding = codings.get(0);
+                final Coding translated = translateCoding(primaryCoding.getCode(), primaryCoding.getSystem(),
+                                                          primaryCoding.getDisplay(), terminology);
+                final boolean codeTranslated = translated != null && StringUtils.isNotBlank(translated.getCode());
                 addToConstructingFlat(path + "|code",
-                                      translate(primaryCoding.getCode(), primaryCoding.getSystem(),
-                                                primaryCoding.getDisplay(), terminology), flat);
+                                      codeTranslated ? translated.getCode() : primaryCoding.getCode(), flat);
                 setTerminology(path + "|terminology", primaryCoding, flat, terminology);
                 if (StringUtils.isNotBlank(primaryCoding.getDisplay())) {
                     addToConstructingFlat(path + "|value",
@@ -899,6 +928,12 @@ public class OpenEhrPopulator {
                                           translate(primaryCoding.getCode(), primaryCoding.getSystem(), terminology),
                                           flat);
                 }
+                // coding.display is the defining code's preferred term (spec, DV_CODED_TEXT); the flat format
+                // has no input for it, so it is held next to the flat json. A translated code takes the term of
+                // the translation's target, if it has one: the source coding's display names the source code
+                preferredTerms.put(path,
+                                   codeTranslated ? translated.getDisplay() : primaryCoding.getDisplay(),
+                                   stringAt(flat, path + "|code"), stringAt(flat, path + "|terminology"));
 
                 // Handle additional codings as mappings
                 addAdditionalCodingsAsMappings(path, codings, flat, terminology);
@@ -1374,7 +1409,8 @@ public class OpenEhrPopulator {
     private boolean handleCodePhrase(final MappingHelper mappingHelper, String path, final IBase value,
                                      final boolean isMultipleTypes, final JsonObject flat,
                                      final String openEhrType, final Terminology terminology,
-                                     final List<OfCoding> availableCodes) {
+                                     final List<OfCoding> availableCodes,
+                                     final CodedTextPreferredTerms preferredTerms) {
         if (isMultipleTypes && !path.endsWith(FhirConnectConst.LEAF_TYPE_CODED_TEXT_VALUE)) {
             path = path + "/" + FhirConnectConst.LEAF_TYPE_CODED_TEXT_VALUE;
         }
@@ -1387,11 +1423,11 @@ public class OpenEhrPopulator {
             return true;
         } else if (value instanceof IBaseExtension<?, ?> extension) {
             setOpenEhrValue(mappingHelper, path, extension.getValue(), openEhrType, isMultipleTypes, flat, terminology,
-                            availableCodes);
+                            availableCodes, preferredTerms);
             return true;
         } else if (isCodeableConcept(value)) {
             setOpenEhrValue(mappingHelper, path, getCodeableConceptCodingFirstRep(value), openEhrType, isMultipleTypes,
-                            flat, terminology, availableCodes);
+                            flat, terminology, availableCodes, preferredTerms);
             return true;
         } else if (value instanceof IBaseEnumeration<?> enumeration) {
             setEnumeration(path, enumeration, false, flat, terminology);
@@ -1436,11 +1472,12 @@ public class OpenEhrPopulator {
                 addToConstructingFlat(openEhrPath, qValue.toPlainString(), constructingFlat);
             }
         } else if (fhirValue instanceof IBaseCoding extractedCoding) {
+            // a Coding here and in the branch below, which has no preferred term to hold
             handleCodePhrase(mappingHelper, openEhrPath, extractedCoding, false, constructingFlat, openehrType,
-                             terminology, availableCodes);
+                             terminology, availableCodes, new CodedTextPreferredTerms());
         } else if (isCodeableConcept(fhirValue)) {
             handleDvCodedText(mappingHelper, openEhrPath, getCodeableConceptCodingFirstRep(fhirValue), false,
-                              constructingFlat, terminology);
+                              constructingFlat, terminology, new CodedTextPreferredTerms());
         } else if (fhirValue != null && "dateTime".equals(fhirValue.fhirType())) {
             final String withOffset = getOffsetPreservingDateTimeString(fhirValue);
             if (withOffset != null) {
@@ -1538,6 +1575,10 @@ public class OpenEhrPopulator {
             return translated.getSystem();
         }
         return null;
+    }
+
+    private static String stringAt(final JsonObject flat, final String key) {
+        return flat.has(key) && flat.get(key).isJsonPrimitive() ? flat.get(key).getAsString() : null;
     }
 
     final void addToConstructingFlat(final String key, final String value, final JsonObject constructingFlat) {

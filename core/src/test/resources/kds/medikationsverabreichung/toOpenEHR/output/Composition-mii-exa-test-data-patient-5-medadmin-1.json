@@ -243,7 +243,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://fhir.de/CodeSystem/bfarm/atc(2024)"
                     },
-                    "code_string": "L02AE02"
+                    "code_string": "L02AE02",
+                    "preferred_term": "Leuprorelin"
                   }
                 },
                 "archetype_node_id": "at0132"
@@ -263,7 +264,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://standardterms.edqm.eu"
                     },
-                    "code_string": "11201000"
+                    "code_string": "11201000",
+                    "preferred_term": "Solution for injection"
                   }
                 },
                 "archetype_node_id": "at0071"
@@ -406,7 +408,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://standardterms.edqm.eu"
                     },
-                    "code_string": "20066000"
+                    "code_string": "20066000",
+                    "preferred_term": "Subcutaneous use"
                   }
                 },
                 "archetype_node_id": "at0147"

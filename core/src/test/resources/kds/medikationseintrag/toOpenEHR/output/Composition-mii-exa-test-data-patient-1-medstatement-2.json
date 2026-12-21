@@ -292,7 +292,8 @@
                     "_type" : "TERMINOLOGY_ID",
                     "value" : "http://fhir.de/CodeSystem/ifa/pzn"
                   },
-                  "code_string" : "15205222"
+                  "code_string" : "15205222",
+                  "preferred_term" : "XYDALBA"
                 }
               },
               "archetype_node_id" : "at0132"
@@ -311,7 +312,8 @@
                     "_type" : "TERMINOLOGY_ID",
                     "value" : "http://standardterms.edqm.eu"
                   },
-                  "code_string" : "50043000"
+                  "code_string" : "50043000",
+                  "preferred_term" : "Powder for concentrate for solution for infusion"
                 }
               },
               "archetype_node_id" : "at0071"
@@ -426,7 +428,8 @@
                   "_type" : "TERMINOLOGY_ID",
                   "value" : "http://standardterms.edqm.eu"
                 },
-                "code_string" : "20045000"
+                "code_string" : "20045000",
+                "preferred_term" : "Intravenous use"
               }
             },
             "archetype_node_id" : "at0030"

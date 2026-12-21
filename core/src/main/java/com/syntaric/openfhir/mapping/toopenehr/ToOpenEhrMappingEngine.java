@@ -9,6 +9,7 @@ import com.syntaric.openfhir.mapping.BidirectionalMappingEngine;
 import com.syntaric.openfhir.mapping.MappingContext;
 import com.syntaric.openfhir.mapping.custommappings.CustomMapping;
 import com.syntaric.openfhir.mapping.custommappings.CustomMappingRegistry;
+import com.syntaric.openfhir.mapping.helpers.CodedTextPreferredTerms;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.mapping.helpers.RmTypes;
 import com.syntaric.openfhir.metrics.MappingMetricsLogger;
@@ -97,9 +98,26 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                    final Map<String, Integer> indexByHierarchyPath,
                                    final Spec.Version fhirVersion,
                                    final MappingIssueCollector issueCollector) {
+        return mapToOpenEhr(mappingHelpers, finalFlat, dataPoint, firstWalkOverModelMapping, indexByHierarchyPath,
+                fhirVersion, issueCollector, new CodedTextPreferredTerms());
+    }
+
+    /**
+     * As {@link #mapToOpenEhr(List, JsonObject, IBase, boolean, Map, Spec.Version, MappingIssueCollector)}, holding
+     * the preferred term of each DV_CODED_TEXT written from a CodeableConcept in {@code preferredTerms}, which the
+     * flat format has no place for (see {@link CodedTextPreferredTerms}). One instance serves one mapping call.
+     */
+    public JsonObject mapToOpenEhr(final List<MappingHelper> mappingHelpers,
+                                   final JsonObject finalFlat,
+                                   final IBase dataPoint,
+                                   final boolean firstWalkOverModelMapping,
+                                   final Map<String, Integer> indexByHierarchyPath,
+                                   final Spec.Version fhirVersion,
+                                   final MappingIssueCollector issueCollector,
+                                   final CodedTextPreferredTerms preferredTerms) {
         final Class<? extends IBase> baseClass = resolveBaseClass(fhirVersion);
         walk(mappingHelpers, finalFlat, dataPoint, firstWalkOverModelMapping, indexByHierarchyPath,
-                baseClass, fhirVersion, issueCollector);
+                baseClass, fhirVersion, issueCollector, preferredTerms);
         return finalFlat;
     }
 
@@ -124,7 +142,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                 final Map<String, Integer> indexByHierarchyPath,
                                 final Class<? extends IBase> baseClass,
                                 final Spec.Version fhirVersion,
-                                final MappingIssueCollector issueCollector) {
+                                final MappingIssueCollector issueCollector,
+                                final CodedTextPreferredTerms preferredTerms) {
 
         if (mappingHelpers == null || mappingHelpers.isEmpty()) {
             return MappingOutcome.NOT_APPLICABLE;
@@ -172,7 +191,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                 fixAllChildrenRecurringElements(clonedHelper, path);
 
                 outcome = doMapping(clonedHelper, finalFlat, dataPoint, indexByHierarchyPath, baseClass, fhirVersion,
-                        issueCollector);
+                        issueCollector, preferredTerms);
             } catch (final MappingExecutionException e) {
                 // a nested loop already reported this with the innermost (most specific) context
                 throw e;
@@ -417,7 +436,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                              final Map<String, Integer> indexByHierarchyPath,
                              final Class<? extends IBase> baseClass,
                              final Spec.Version fhirVersion,
-                             final MappingIssueCollector issueCollector) {
+                             final MappingIssueCollector issueCollector,
+                             final CodedTextPreferredTerms preferredTerms) {
         final MappingTimer mappingTimer = MappingTimer.start();
         try {
             final String fhirPath = helper.getFhir();
@@ -454,7 +474,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                 return gated ? MappingOutcome.NOT_APPLICABLE : MappingOutcome.NO_DATA;
             }
             return populateOpenEhrForEachResult(helper, flatComposition, toResolveOn, results, fhirPath,
-                    indexByHierarchyPath, versionedFhirPath, baseClass, fhirVersion, issueCollector);
+                    indexByHierarchyPath, versionedFhirPath, baseClass, fhirVersion, issueCollector, preferredTerms);
         } finally {
             metricsLogger.record("doMapping",
                     "mapping=" + helper.getMappingName() + " model=" + helper.getModelMetadataName(),
@@ -576,7 +596,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                                         final IFhirPath versionedFhirPath,
                                                         final Class<? extends IBase> baseClass,
                                                         final Spec.Version fhirVersion,
-                                                        final MappingIssueCollector issueCollector) {
+                                                        final MappingIssueCollector issueCollector,
+                                                        final CodedTextPreferredTerms preferredTerms) {
         final String fullOpenEhrFlatPath = helper.getFullOpenEhrFlatPath();
         MappingOutcome outcome = MappingOutcome.NOT_APPLICABLE;
         for (int i = 0; i < results.size(); i++) {
@@ -596,11 +617,11 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                     final String deducedRmType = deduceRmType(result, RmTypes.preferred(clonedHelper));
                     final String openEhrPathToPopulateTo = thePath + clonedHelper.getFlatPathPipeSuffix();
                     valueOutcome = populateValue(helper, clonedHelper, result, thePath, openEhrPathToPopulateTo,
-                            flatComposition, deducedRmType, issueCollector);
+                            flatComposition, deducedRmType, issueCollector, preferredTerms);
                 } else if (StringUtils.isNotEmpty(clonedHelper.getProgrammedMapping())) {
                     // still invoke the programmed one
                     valueOutcome = populateValue(helper, clonedHelper, result, thePath, thePath, flatComposition,
-                            null, issueCollector);
+                            null, issueCollector, preferredTerms);
                 }
             }
 
@@ -610,7 +631,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                 valueOutcome = MappingOutcome.NOT_APPLICABLE;
             }
             final MappingOutcome childOutcome = recurseIntoChildren(clonedHelper, result, helper, flatComposition,
-                    indexByHierarchyPath, baseClass, fhirVersion, issueCollector);
+                    indexByHierarchyPath, baseClass, fhirVersion, issueCollector, preferredTerms);
             outcome = outcome.best(valueOutcome).best(childOutcome);
         }
 
@@ -708,7 +729,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                          final IBase result,
                                          final String thePath, final String openEhrPathToPopulateTo,
                                          final JsonObject flatComposition, final String rmType,
-                                         final MappingIssueCollector issueCollector) {
+                                         final MappingIssueCollector issueCollector,
+                                         final CodedTextPreferredTerms preferredTerms) {
 
         long possibleRmTypes = helper.getPossibleRmTypes().size();
         boolean isMultipleTypes = possibleRmTypes > 1;
@@ -719,15 +741,16 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
             openEhrPopulator.setOpenEhrValue(helper, openEhrPathToPopulateTo,
                     new StringType(clonedHelper.getManualOpenEhrValue()),
                     rmType, isMultipleTypes, flatComposition, helper.getTerminology(),
-                    helper.getAvailableCodings());
+                    helper.getAvailableCodings(), preferredTerms);
         } else if (StringUtils.isNotEmpty(helper.getProgrammedMapping())) {
             return invokeProgrammedMapping(helper, flatComposition, result, issueCollector);
         } else {
-            final boolean handledEventTime = applyEventTypeMappingIfNeeded(helper, result, thePath, flatComposition);
+            final boolean handledEventTime = applyEventTypeMappingIfNeeded(helper, result, thePath, flatComposition,
+                    preferredTerms);
             if (!handledEventTime) {
                 openEhrPopulator.setOpenEhrValue(helper, openEhrPathToPopulateTo, result, rmType,
                         isMultipleTypes,
-                        flatComposition, helper.getTerminology(), helper.getAvailableCodings());
+                        flatComposition, helper.getTerminology(), helper.getAvailableCodings(), preferredTerms);
             }
         }
         return flatComposition.size() > before ? MappingOutcome.MAPPED : MappingOutcome.NOTHING_WRITTEN;
@@ -742,7 +765,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                                final Map<String, Integer> indexByHierarchyPath,
                                                final Class<? extends IBase> baseClass,
                                                final Spec.Version fhirVersion,
-                                               final MappingIssueCollector issueCollector) {
+                                               final MappingIssueCollector issueCollector,
+                                               final CodedTextPreferredTerms preferredTerms) {
         if (clonedHelper.getChildren().isEmpty()) {
             return MappingOutcome.NOT_APPLICABLE;
         }
@@ -762,7 +786,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
             return MappingOutcome.NOT_APPLICABLE;
         }
         return walk(clonedHelper.getChildren(), flatComposition, result,
-                clonedHelper.isHasSlot(), indexByHierarchyPath, baseClass, fhirVersion, issueCollector);
+                clonedHelper.isHasSlot(), indexByHierarchyPath, baseClass, fhirVersion, issueCollector,
+                preferredTerms);
     }
 
     /**
@@ -820,7 +845,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
     private boolean applyEventTypeMappingIfNeeded(final MappingHelper helper,
                                                   final IBase result,
                                                   final String openEhrPath,
-                                                  final JsonObject flatComposition) {
+                                                  final JsonObject flatComposition,
+                                                  final CodedTextPreferredTerms preferredTerms) {
         if (result == null || openEhrPath == null) {
             return false;
         }
@@ -836,33 +862,33 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                 final Date time = start != null ? start : end;
                 if (time != null) {
                     openEhrPopulator.setOpenEhrValue(helper, openEhrPath + "/time", new DateTimeType(time),
-                            FhirConnectConst.DV_DATE_TIME, false, flatComposition, helper.getTerminology(), helper.getAvailableCodings());
+                            FhirConnectConst.DV_DATE_TIME, false, flatComposition, helper.getTerminology(), helper.getAvailableCodings(), preferredTerms);
                 }
                 openEhrPopulator.setOpenEhrValue(helper, openEhrPath + "/math_function",
                         new Coding("openehr", "640", "actual"),
-                        FhirConnectConst.DV_CODED_TEXT, false, flatComposition, helper.getTerminology(), helper.getAvailableCodings());
+                        FhirConnectConst.DV_CODED_TEXT, false, flatComposition, helper.getTerminology(), helper.getAvailableCodings(), preferredTerms);
                 if (start != null && end != null) {
                     final java.time.Duration duration = java.time.Duration.between(
                             start.toInstant(), end.toInstant());
                     if (!duration.isNegative() && !duration.isZero()) {
                         openEhrPopulator.setOpenEhrValue(helper, openEhrPath + "/width",
                                 new StringType(duration.toString()), FhirConnectConst.DV_DURATION,
-                                false, flatComposition, helper.getTerminology(), helper.getAvailableCodings());
+                                false, flatComposition, helper.getTerminology(), helper.getAvailableCodings(), preferredTerms);
                     }
                 } else if (start != null) {
                     // Represent missing end as empty width for interval events
                     openEhrPopulator.setOpenEhrValue(helper, openEhrPath + "/width",
                             new StringType(""), FhirConnectConst.DV_DURATION, false, flatComposition,
-                            helper.getTerminology(), helper.getAvailableCodings());
+                            helper.getTerminology(), helper.getAvailableCodings(), preferredTerms);
                 }
                 return true;
             } else if ("dateTime".equals(fhirType) || "instant".equals(fhirType) || "date".equals(fhirType)) {
                 openEhrPopulator.setOpenEhrValue(helper, openEhrPath + "/time", result,
-                        FhirConnectConst.DV_DATE_TIME, false, flatComposition, helper.getTerminology(), helper.getAvailableCodings());
+                        FhirConnectConst.DV_DATE_TIME, false, flatComposition, helper.getTerminology(), helper.getAvailableCodings(), preferredTerms);
                 return true;
             } else if ("time".equals(fhirType)) {
                 openEhrPopulator.setOpenEhrValue(helper, openEhrPath + "/time", result,
-                        FhirConnectConst.DV_TIME, false, flatComposition, helper.getTerminology(), helper.getAvailableCodings());
+                        FhirConnectConst.DV_TIME, false, flatComposition, helper.getTerminology(), helper.getAvailableCodings(), preferredTerms);
                 return true;
             }
         }

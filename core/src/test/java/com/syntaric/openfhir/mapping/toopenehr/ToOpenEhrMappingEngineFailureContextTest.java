@@ -69,7 +69,7 @@ public class ToOpenEhrMappingEngineFailureContextTest {
             return null;
         }).when(populator).setOpenEhrValue(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(),
                 ArgumentMatchers.any(), ArgumentMatchers.anyBoolean(), ArgumentMatchers.any(), ArgumentMatchers.any(),
-                ArgumentMatchers.any());
+                ArgumentMatchers.any(), ArgumentMatchers.any());
         customMappingRegistry = Mockito.mock(CustomMappingRegistry.class);
         Mockito.when(customMappingRegistry.find(ArgumentMatchers.any())).thenReturn(Optional.empty());
 
@@ -174,7 +174,7 @@ public class ToOpenEhrMappingEngineFailureContextTest {
         Mockito.verify(populator, Mockito.never()).setOpenEhrValue(
                 ArgumentMatchers.argThat(h -> "healthy".equals(h.getMappingName())),
                 ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.anyBoolean(),
-                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
+                ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.any());
     }
 
     /**

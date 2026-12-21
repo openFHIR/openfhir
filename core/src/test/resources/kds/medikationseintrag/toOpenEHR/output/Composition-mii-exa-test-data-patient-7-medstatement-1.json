@@ -295,7 +295,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://fhir.de/CodeSystem/bfarm/atc(2024)"
                           },
-                          "code_string": "J01CR02"
+                          "code_string": "J01CR02",
+                          "preferred_term": "Amoxicillin und Beta-Lactamase-Inhibitoren"
                         }
                       },
                       "archetype_node_id": "at0132"
@@ -315,7 +316,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://standardterms.edqm.eu"
                           },
-                          "code_string": "11210000"
+                          "code_string": "11210000",
+                          "preferred_term": "Solution for infusion"
                         }
                       },
                       "archetype_node_id": "at0071"
@@ -564,7 +566,8 @@
                         "_type": "TERMINOLOGY_ID",
                         "value": "http://standardterms.edqm.eu"
                       },
-                      "code_string": "20045000"
+                      "code_string": "20045000",
+                      "preferred_term": "Intravenous use"
                     }
                   },
                   "archetype_node_id": "at0030"

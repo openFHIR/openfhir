@@ -295,7 +295,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://fhir.de/CodeSystem/bfarm/atc(2024)"
                           },
-                          "code_string": "G03AA07"
+                          "code_string": "G03AA07",
+                          "preferred_term": "Levonorgestrel und Ethinylestradiol"
                         }
                       },
                       "archetype_node_id": "at0132"
@@ -315,7 +316,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://standardterms.edqm.eu"
                           },
-                          "code_string": "10221000"
+                          "code_string": "10221000",
+                          "preferred_term": "Film-coated tablet"
                         }
                       },
                       "archetype_node_id": "at0071"
@@ -564,7 +566,8 @@
                         "_type": "TERMINOLOGY_ID",
                         "value": "http://standardterms.edqm.eu"
                       },
-                      "code_string": "20053000"
+                      "code_string": "20053000",
+                      "preferred_term": "Oral use"
                     }
                   },
                   "archetype_node_id": "at0030"

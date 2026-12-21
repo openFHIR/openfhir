@@ -79,6 +79,21 @@ class FhirInstancePopulatorTerminologyDisplayTest {
         assertEquals(DISPLAY, target.getCodingFirstRep().getDisplay());
     }
 
+    /** A text-only CodeableConcept stays without codings; reading its display must not add an empty one. */
+    @Test
+    void textOnlyCodeableConceptGainsNoCoding() {
+        final FhirInstancePopulator populator =
+                new FhirInstancePopulator(new NoOpPrePostFhirInstancePopulator(), new SystemOnlyTranslator());
+        final CodeableConcept source = new CodeableConcept().setText("Fever");
+        final CodeableConcept target = new CodeableConcept();
+
+        populator.handleSpecificTypePopulation(target, source, terminology());
+
+        assertEquals("Fever", target.getText());
+        assertEquals(0, target.getCoding().size());
+        assertEquals(0, source.getCoding().size());
+    }
+
     @Test
     void codingKeepsDisplayThroughSystemOnlyTranslation() {
         final FhirInstancePopulator populator =

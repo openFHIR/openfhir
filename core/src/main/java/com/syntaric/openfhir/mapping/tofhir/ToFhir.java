@@ -7,6 +7,7 @@ import com.nedap.archie.rm.composition.ContentItem;
 import com.syntaric.openfhir.OpenFhirMappingContext;
 import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
+import com.syntaric.openfhir.mapping.helpers.CodedTextPreferredTerms;
 import com.syntaric.openfhir.mapping.helpers.HelpersCreator;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.metrics.MappingMetricsLogger;
@@ -29,7 +30,6 @@ import java.util.Map;
 @Component
 public class ToFhir {
 
-    final private FlatJsonMarshaller flatJsonMarshaller;
     final private Gson gson;
     final private HelpersCreator helpersCreator;
     final private ToFhirPrePostProcessorInterface toFhirPrePostProcessor;
@@ -38,6 +38,26 @@ public class ToFhir {
     final private MappingMetricsLogger metricsLogger;
 
     @Autowired
+    public ToFhir(final Gson gson,
+                  final HelpersCreator helpersCreator,
+                  final ToFhirPrePostProcessorInterface toFhirPrePostProcessor,
+                  final ToFhirMappingEngine toFhirMappingEngine,
+                  final ContentItemCompositionBuilder contentItemCompositionBuilder,
+                  final MappingMetricsLogger metricsLogger) {
+        this.gson = gson;
+        this.helpersCreator = helpersCreator;
+        this.toFhirPrePostProcessor = toFhirPrePostProcessor;
+        this.toFhirMappingEngine = toFhirMappingEngine;
+        this.contentItemCompositionBuilder = contentItemCompositionBuilder;
+        this.metricsLogger = metricsLogger;
+    }
+
+    /**
+     * @param flatJsonMarshaller not used: a composition is marshalled by {@link CodedTextPreferredTerms}, which also
+     *                           carries each DV_CODED_TEXT's preferred term
+     * @deprecated use the constructor without the marshaller
+     */
+    @Deprecated
     public ToFhir(final FlatJsonMarshaller flatJsonMarshaller,
                   final Gson gson,
                   final HelpersCreator helpersCreator,
@@ -45,13 +65,8 @@ public class ToFhir {
                   final ToFhirMappingEngine toFhirMappingEngine,
                   final ContentItemCompositionBuilder contentItemCompositionBuilder,
                   final MappingMetricsLogger metricsLogger) {
-        this.flatJsonMarshaller = flatJsonMarshaller;
-        this.gson = gson;
-        this.helpersCreator = helpersCreator;
-        this.toFhirPrePostProcessor = toFhirPrePostProcessor;
-        this.toFhirMappingEngine = toFhirMappingEngine;
-        this.contentItemCompositionBuilder = contentItemCompositionBuilder;
-        this.metricsLogger = metricsLogger;
+        this(gson, helpersCreator, toFhirPrePostProcessor, toFhirMappingEngine, contentItemCompositionBuilder,
+             metricsLogger);
     }
 
     public IBaseBundle contentItemsToFhir(final FhirConnectContext context,
@@ -100,7 +115,8 @@ public class ToFhir {
             final String compositionContext = "template=" + templateId + " composition#" + compositionIndex++;
 
             final MappingTimer flatTimer = MappingTimer.start();
-            final String flatJson = flatJsonMarshaller.toFlatJson(composition, webTemplate);
+            // the SDK's flat json plus each DV_CODED_TEXT's preferred term, which the flat format has no input for
+            final String flatJson = CodedTextPreferredTerms.toFlatJson(composition, webTemplate);
             final JsonObject flatJsonObject = gson.fromJson(flatJson, JsonObject.class);
             metricsLogger.record("compositionsToFhir.flatJson", compositionContext, flatTimer.elapsedMs());
 

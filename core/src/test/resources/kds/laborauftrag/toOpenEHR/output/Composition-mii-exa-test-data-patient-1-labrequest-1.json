@@ -219,7 +219,8 @@
                       "_type": "TERMINOLOGY_ID",
                       "value": "http://loinc.org"
                     },
-                    "code_string": "55429-5"
+                    "code_string": "55429-5",
+                    "preferred_term": "Short blood count panel - Blood"
                   }
                 },
                 "archetype_node_id": "at0121"

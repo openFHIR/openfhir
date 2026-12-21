@@ -245,7 +245,8 @@
                 "_type" : "TERMINOLOGY_ID",
                 "value" : "http://fhir.de/CodeSystem/ifa/pzn"
               },
-              "code_string" : "15205222"
+              "code_string" : "15205222",
+              "preferred_term" : "XYDALBA"
             }
           },
           "archetype_node_id" : "at0132"
@@ -264,7 +265,8 @@
                 "_type" : "TERMINOLOGY_ID",
                 "value" : "http://standardterms.edqm.eu"
               },
-              "code_string" : "50043000"
+              "code_string" : "50043000",
+              "preferred_term" : "Powder for concentrate for solution for infusion"
             }
           },
           "archetype_node_id" : "at0071"
@@ -386,7 +388,8 @@
                 "_type" : "TERMINOLOGY_ID",
                 "value" : "http://standardterms.edqm.eu"
               },
-              "code_string" : "20045000"
+              "code_string" : "20045000",
+              "preferred_term" : "Intravenous use"
             }
           },
           "archetype_node_id" : "at0147"
@@ -405,7 +408,8 @@
                 "_type" : "TERMINOLOGY_ID",
                 "value" : "http://snomed.info/sct(http://snomed.info/sct/900000000000207008/version/20230731)"
               },
-              "code_string" : "789218009"
+              "code_string" : "789218009",
+              "preferred_term" : "Structure of dorsum of left hand (body structure)"
             }
           },
           "archetype_node_id" : "at0141"

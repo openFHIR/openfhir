@@ -271,7 +271,8 @@
                             "_type": "TERMINOLOGY_ID",
                             "value": "http://fhir.de/CodeSystem/bfarm/atc(2023)"
                           },
-                          "code_string": "B05AX01"
+                          "code_string": "B05AX01",
+                          "preferred_term": "Erythrozyten"
                         }
                       },
                       "archetype_node_id": "at0132"
@@ -337,7 +338,8 @@
                         "_type": "TERMINOLOGY_ID",
                         "value": "http://standardterms.edqm.eu"
                       },
-                      "code_string": "20045000"
+                      "code_string": "20045000",
+                      "preferred_term": "Intravenous use"
                     }
                   },
                   "archetype_node_id": "at0030"
