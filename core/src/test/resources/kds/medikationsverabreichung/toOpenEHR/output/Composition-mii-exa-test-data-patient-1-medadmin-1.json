@@ -237,7 +237,7 @@
                 "_type" : "CODE_PHRASE",
                 "terminology_id" : {
                   "_type" : "TERMINOLOGY_ID",
-                  "value" : "http://fhir.de/CodeSystem/bfarm/atc (2023)"
+                  "value" : "http://fhir.de/CodeSystem/bfarm/atc(2023)"
                 },
                 "code_string" : "J01XA04",
                 "preferred_term" : "Dalbavancin"
@@ -377,7 +377,7 @@
                 "_type" : "CODE_PHRASE",
                 "terminology_id" : {
                   "_type" : "TERMINOLOGY_ID",
-                  "value" : "http://snomed.info/sct (20230731)"
+                  "value" : "http://snomed.info/sct(20230731)"
                 },
                 "code_string" : "47625008",
                 "preferred_term" : "Intravenous route (qualifier value)"
@@ -406,7 +406,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(20230731)"
               },
               "code_string" : "789218009"
             }

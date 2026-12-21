@@ -252,7 +252,7 @@
                         "_type": "CODE_PHRASE",
                         "terminology_id": {
                           "_type": "TERMINOLOGY_ID",
-                          "value": "http://terminology.hl7.org/CodeSystem/icd-o-3 (2022)"
+                          "value": "http://terminology.hl7.org/CodeSystem/icd-o-3(2022)"
                         },
                         "code_string": "C34.1",
                         "preferred_term": "Upper lobe, bronchus or lung"
@@ -263,7 +263,7 @@
                     "_type": "CODE_PHRASE",
                     "terminology_id": {
                       "_type": "TERMINOLOGY_ID",
-                      "value": "http://snomed.info/sct (20230131)"
+                      "value": "http://snomed.info/sct(20230131)"
                     },
                     "code_string": "321667001"
                   }

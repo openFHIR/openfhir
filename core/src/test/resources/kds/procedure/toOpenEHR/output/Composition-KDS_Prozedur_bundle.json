@@ -169,7 +169,7 @@
                     "_type": "CODE_PHRASE",
                     "terminology_id": {
                       "_type": "TERMINOLOGY_ID",
-                      "value": "http://snomed.info/sct (20200131)"
+                      "value": "http://snomed.info/sct(20200131)"
                     },
                     "code_string": "80146002",
                     "preferred_term": "Appendectomy"
@@ -180,7 +180,7 @@
                 "_type": "CODE_PHRASE",
                 "terminology_id": {
                   "_type": "TERMINOLOGY_ID",
-                  "value": "http://fhir.de/CodeSystem/bfarm/ops (20200131)"
+                  "value": "http://fhir.de/CodeSystem/bfarm/ops(20200131)"
                 },
                 "code_string": "5-470"
               }

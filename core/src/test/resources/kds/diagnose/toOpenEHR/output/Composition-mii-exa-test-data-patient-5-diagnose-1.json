@@ -116,7 +116,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://fhir.de/CodeSystem/bfarm/alpha-id (2023)"
+                "value" : "http://fhir.de/CodeSystem/bfarm/alpha-id(2023)"
               },
               "code_string" : "I133980",
               "preferred_term" : "Endometriose des Ovars"
@@ -128,7 +128,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(20230731)"
               },
               "code_string" : "129103003",
               "preferred_term" : "Endometriosis (disorder)"
@@ -138,7 +138,7 @@
             "_type" : "CODE_PHRASE",
             "terminology_id" : {
               "_type" : "TERMINOLOGY_ID",
-              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm (2023)"
+              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm(2023)"
             },
             "code_string" : "N80.1"
           }
@@ -169,7 +169,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(20230731)"
               },
               "code_string" : "15497006"
             }

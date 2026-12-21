@@ -183,7 +183,7 @@
                     "_type": "CODE_PHRASE",
                     "terminology_id": {
                       "_type": "TERMINOLOGY_ID",
-                      "value": "http://fhir.de/CodeSystem/bfarm/ops (2019)"
+                      "value": "http://fhir.de/CodeSystem/bfarm/ops(2019)"
                     },
                     "code_string": "8-918.00"
                   }
@@ -193,7 +193,7 @@
                 "_type": "CODE_PHRASE",
                 "terminology_id": {
                   "_type": "TERMINOLOGY_ID",
-                  "value": "http://snomed.info/sct (20230731)"
+                  "value": "http://snomed.info/sct(20230731)"
                 },
                 "code_string": "408381007"
               }
@@ -226,7 +226,7 @@
                     "_type": "CODE_PHRASE",
                     "terminology_id": {
                       "_type": "TERMINOLOGY_ID",
-                      "value": "http://snomed.info/sct (20230731)"
+                      "value": "http://snomed.info/sct(20230731)"
                     },
                     "code_string": "86762007"
                   }
@@ -261,7 +261,7 @@
                 "_type": "CODE_PHRASE",
                 "terminology_id": {
                   "_type": "TERMINOLOGY_ID",
-                  "value": "http://snomed.info/sct (20230731)"
+                  "value": "http://snomed.info/sct(20230731)"
                 },
                 "code_string": "277132007"
               }
@@ -281,7 +281,7 @@
                 "_type": "CODE_PHRASE",
                 "terminology_id": {
                   "_type": "TERMINOLOGY_ID",
-                  "value": "http://snomed.info/sct (20230731)"
+                  "value": "http://snomed.info/sct(20230731)"
                 },
                 "code_string": "262202000"
               }

@@ -974,7 +974,8 @@ public class OpenEhrPopulator {
             } else {
                 displayVersion = version;
             }
-            addToConstructingFlat(path, coding.getSystem() + " (" + displayVersion + ")", flat);
+            // TERMINOLOGY_ID lexical form: name(version), no space
+            addToConstructingFlat(path, coding.getSystem() + "(" + displayVersion + ")", flat);
         } else {
             addToConstructingFlat(path, translatedSystem == null ? coding.getSystem() : translatedSystem, flat);
         }

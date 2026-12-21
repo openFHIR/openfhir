@@ -116,7 +116,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://fhir.de/CodeSystem/bfarm/alpha-id (2019)"
+                "value" : "http://fhir.de/CodeSystem/bfarm/alpha-id(2019)"
               },
               "code_string" : "I18412",
               "preferred_term" : "Migräne"
@@ -128,7 +128,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(20230731)"
               },
               "code_string" : "37796009",
               "preferred_term" : "Migraine (disorder)"
@@ -138,7 +138,7 @@
             "_type" : "CODE_PHRASE",
             "terminology_id" : {
               "_type" : "TERMINOLOGY_ID",
-              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm (2019)"
+              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm(2019)"
             },
             "code_string" : "G43.9"
           }
@@ -169,7 +169,7 @@
               "_type" : "CODE_PHRASE",
               "terminology_id" : {
                 "_type" : "TERMINOLOGY_ID",
-                "value" : "http://snomed.info/sct (20230731)"
+                "value" : "http://snomed.info/sct(20230731)"
               },
               "code_string" : "281231009"
             }

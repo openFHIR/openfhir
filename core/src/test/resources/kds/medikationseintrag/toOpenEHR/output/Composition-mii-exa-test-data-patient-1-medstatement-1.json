@@ -303,7 +303,7 @@
                               "_type": "CODE_PHRASE",
                               "terminology_id": {
                                 "_type": "TERMINOLOGY_ID",
-                                "value": "http://fhir.de/CodeSystem/bfarm/atc (2023)"
+                                "value": "http://fhir.de/CodeSystem/bfarm/atc(2023)"
                               },
                               "code_string": "B01AC06",
                               "preferred_term": "Acetylsalicylsäure"
@@ -540,7 +540,7 @@
                       "_type": "CODE_PHRASE",
                       "terminology_id": {
                         "_type": "TERMINOLOGY_ID",
-                        "value": "http://snomed.info/sct (20230731)"
+                        "value": "http://snomed.info/sct(20230731)"
                       },
                       "code_string": "787930001"
                     }

@@ -113,7 +113,7 @@
             "_type" : "CODE_PHRASE",
             "terminology_id" : {
               "_type" : "TERMINOLOGY_ID",
-              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm (2022)"
+              "value" : "http://fhir.de/CodeSystem/bfarm/icd-10-gm(2022)"
             },
             "code_string" : "C16.9"
           }
