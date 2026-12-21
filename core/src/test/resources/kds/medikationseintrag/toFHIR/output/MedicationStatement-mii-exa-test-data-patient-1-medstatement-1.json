@@ -78,7 +78,7 @@
                   "denominator": {
                     "value": 1.0,
                     "unit": "10219000",
-                    "system": "http://unitsofmeasure.org",
+                    "system": "http://standardterms.edqm.eu",
                     "code": "10219000"
                   }
                 }
