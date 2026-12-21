@@ -226,7 +226,8 @@ public class ToOpenEhr {
                                                     indexByHierarchyPath,
                                                     fhirVersion,
                                                     issueCollector,
-                                                    preferredTerms);
+                                                    preferredTerms,
+                                                    webTemplate);
                 metricsLogger.record("fhirToFlatJsonObject.mapToOpenEhr",
                         "template=" + templateId + " resources=" + startingResources.size(), mapTimer.elapsedMs());
             }
@@ -245,7 +246,8 @@ public class ToOpenEhr {
                                                 new HashMap<>(),
                                                 fhirVersion,
                                                 issueCollector,
-                                                preferredTerms);
+                                                preferredTerms,
+                                                webTemplate);
             metricsLogger.record("fhirToFlatJsonObject.mapToOpenEhr",
                     "template=" + templateId + " resources=" + startingResources.size(), mapTimer.elapsedMs());
         }

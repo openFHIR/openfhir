@@ -24,6 +24,7 @@ import com.syntaric.openfhir.util.OpenFhirMapperUtils;
 import com.syntaric.openfhir.util.OpenFhirStringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
 import org.hl7.fhir.instance.model.api.IBase;
 import org.hl7.fhir.instance.model.api.IBaseEnumeration;
 import org.hl7.fhir.instance.model.api.IBaseReference;
@@ -91,6 +92,11 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                 fhirVersion, MappingIssueCollector.failFast());
     }
 
+    /**
+     * Same as {@link #mapToOpenEhr(List, JsonObject, IBase, boolean, Map, Spec.Version, MappingIssueCollector,
+     * WebTemplate)} without a template: mapping codes get none, so they check nothing against it (e.g. the dosage
+     * mapping codes accept a rate in any unit).
+     */
     public JsonObject mapToOpenEhr(final List<MappingHelper> mappingHelpers,
                                    final JsonObject finalFlat,
                                    final IBase dataPoint,
@@ -99,13 +105,12 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                    final Spec.Version fhirVersion,
                                    final MappingIssueCollector issueCollector) {
         return mapToOpenEhr(mappingHelpers, finalFlat, dataPoint, firstWalkOverModelMapping, indexByHierarchyPath,
-                fhirVersion, issueCollector, new CodedTextPreferredTerms());
+                fhirVersion, issueCollector, null);
     }
 
     /**
-     * As {@link #mapToOpenEhr(List, JsonObject, IBase, boolean, Map, Spec.Version, MappingIssueCollector)}, holding
-     * the preferred term of each DV_CODED_TEXT written from a CodeableConcept in {@code preferredTerms}, which the
-     * flat format has no place for (see {@link CodedTextPreferredTerms}). One instance serves one mapping call.
+     * @param webTemplate the template of this request, handed to mapping codes so they can read its constraints
+     *                    (e.g. the units a DV_QUANTITY allows); null when not known
      */
     public JsonObject mapToOpenEhr(final List<MappingHelper> mappingHelpers,
                                    final JsonObject finalFlat,
@@ -114,10 +119,29 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                    final Map<String, Integer> indexByHierarchyPath,
                                    final Spec.Version fhirVersion,
                                    final MappingIssueCollector issueCollector,
-                                   final CodedTextPreferredTerms preferredTerms) {
+                                   final WebTemplate webTemplate) {
+        return mapToOpenEhr(mappingHelpers, finalFlat, dataPoint, firstWalkOverModelMapping, indexByHierarchyPath,
+                fhirVersion, issueCollector, new CodedTextPreferredTerms(), webTemplate);
+    }
+
+    /**
+     * As {@link #mapToOpenEhr(List, JsonObject, IBase, boolean, Map, Spec.Version, MappingIssueCollector,
+     * WebTemplate)}, holding the preferred term of each DV_CODED_TEXT written from a CodeableConcept in
+     * {@code preferredTerms}, which the flat format has no place for (see {@link CodedTextPreferredTerms}). One
+     * instance serves one mapping call.
+     */
+    public JsonObject mapToOpenEhr(final List<MappingHelper> mappingHelpers,
+                                   final JsonObject finalFlat,
+                                   final IBase dataPoint,
+                                   final boolean firstWalkOverModelMapping,
+                                   final Map<String, Integer> indexByHierarchyPath,
+                                   final Spec.Version fhirVersion,
+                                   final MappingIssueCollector issueCollector,
+                                   final CodedTextPreferredTerms preferredTerms,
+                                   final WebTemplate webTemplate) {
         final Class<? extends IBase> baseClass = resolveBaseClass(fhirVersion);
         walk(mappingHelpers, finalFlat, dataPoint, firstWalkOverModelMapping, indexByHierarchyPath,
-                baseClass, fhirVersion, issueCollector, preferredTerms);
+                baseClass, fhirVersion, issueCollector, preferredTerms, webTemplate);
         return finalFlat;
     }
 
@@ -143,7 +167,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                 final Class<? extends IBase> baseClass,
                                 final Spec.Version fhirVersion,
                                 final MappingIssueCollector issueCollector,
-                                final CodedTextPreferredTerms preferredTerms) {
+                                final CodedTextPreferredTerms preferredTerms,
+                                final WebTemplate webTemplate) {
 
         if (mappingHelpers == null || mappingHelpers.isEmpty()) {
             return MappingOutcome.NOT_APPLICABLE;
@@ -191,7 +216,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                 fixAllChildrenRecurringElements(clonedHelper, path);
 
                 outcome = doMapping(clonedHelper, finalFlat, dataPoint, indexByHierarchyPath, baseClass, fhirVersion,
-                        issueCollector, preferredTerms);
+                        issueCollector, preferredTerms, webTemplate);
             } catch (final MappingExecutionException e) {
                 // a nested loop already reported this with the innermost (most specific) context
                 throw e;
@@ -437,7 +462,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                              final Class<? extends IBase> baseClass,
                              final Spec.Version fhirVersion,
                              final MappingIssueCollector issueCollector,
-                             final CodedTextPreferredTerms preferredTerms) {
+                             final CodedTextPreferredTerms preferredTerms,
+                             final WebTemplate webTemplate) {
         final MappingTimer mappingTimer = MappingTimer.start();
         try {
             final String fhirPath = helper.getFhir();
@@ -474,7 +500,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                 return gated ? MappingOutcome.NOT_APPLICABLE : MappingOutcome.NO_DATA;
             }
             return populateOpenEhrForEachResult(helper, flatComposition, toResolveOn, results, fhirPath,
-                    indexByHierarchyPath, versionedFhirPath, baseClass, fhirVersion, issueCollector, preferredTerms);
+                    indexByHierarchyPath, versionedFhirPath, baseClass, fhirVersion, issueCollector, preferredTerms,
+                    webTemplate);
         } finally {
             metricsLogger.record("doMapping",
                     "mapping=" + helper.getMappingName() + " model=" + helper.getModelMetadataName(),
@@ -597,7 +624,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                                         final Class<? extends IBase> baseClass,
                                                         final Spec.Version fhirVersion,
                                                         final MappingIssueCollector issueCollector,
-                                                        final CodedTextPreferredTerms preferredTerms) {
+                                                        final CodedTextPreferredTerms preferredTerms,
+                                                        final WebTemplate webTemplate) {
         final String fullOpenEhrFlatPath = helper.getFullOpenEhrFlatPath();
         MappingOutcome outcome = MappingOutcome.NOT_APPLICABLE;
         for (int i = 0; i < results.size(); i++) {
@@ -617,11 +645,11 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                     final String deducedRmType = deduceRmType(result, RmTypes.preferred(clonedHelper));
                     final String openEhrPathToPopulateTo = thePath + clonedHelper.getFlatPathPipeSuffix();
                     valueOutcome = populateValue(helper, clonedHelper, result, thePath, openEhrPathToPopulateTo,
-                            flatComposition, deducedRmType, issueCollector, preferredTerms);
+                            flatComposition, deducedRmType, issueCollector, preferredTerms, webTemplate);
                 } else if (StringUtils.isNotEmpty(clonedHelper.getProgrammedMapping())) {
                     // still invoke the programmed one
                     valueOutcome = populateValue(helper, clonedHelper, result, thePath, thePath, flatComposition,
-                            null, issueCollector, preferredTerms);
+                            null, issueCollector, preferredTerms, webTemplate);
                 }
             }
 
@@ -631,13 +659,13 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                 valueOutcome = MappingOutcome.NOT_APPLICABLE;
             }
             final MappingOutcome childOutcome = recurseIntoChildren(clonedHelper, result, helper, flatComposition,
-                    indexByHierarchyPath, baseClass, fhirVersion, issueCollector, preferredTerms);
+                    indexByHierarchyPath, baseClass, fhirVersion, issueCollector, preferredTerms, webTemplate);
             outcome = outcome.best(valueOutcome).best(childOutcome);
         }
 
         if(results.isEmpty() && helper.getProgrammedMapping() != null) {
             // we still want programmed mapping to happen and within there you can decide what to do
-            outcome = outcome.best(invokeProgrammedMapping(helper, flatComposition, null, issueCollector));
+            outcome = outcome.best(invokeProgrammedMapping(helper, flatComposition, null, issueCollector, webTemplate));
         }
         return outcome;
     }
@@ -730,7 +758,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                          final String thePath, final String openEhrPathToPopulateTo,
                                          final JsonObject flatComposition, final String rmType,
                                          final MappingIssueCollector issueCollector,
-                                         final CodedTextPreferredTerms preferredTerms) {
+                                         final CodedTextPreferredTerms preferredTerms,
+                                         final WebTemplate webTemplate) {
 
         long possibleRmTypes = helper.getPossibleRmTypes().size();
         boolean isMultipleTypes = possibleRmTypes > 1;
@@ -743,7 +772,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                     rmType, isMultipleTypes, flatComposition, helper.getTerminology(),
                     helper.getAvailableCodings(), preferredTerms);
         } else if (StringUtils.isNotEmpty(helper.getProgrammedMapping())) {
-            return invokeProgrammedMapping(helper, flatComposition, result, issueCollector);
+            return invokeProgrammedMapping(helper, flatComposition, result, issueCollector, webTemplate);
         } else {
             final boolean handledEventTime = applyEventTypeMappingIfNeeded(helper, result, thePath, flatComposition,
                     preferredTerms);
@@ -766,7 +795,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                                                final Class<? extends IBase> baseClass,
                                                final Spec.Version fhirVersion,
                                                final MappingIssueCollector issueCollector,
-                                               final CodedTextPreferredTerms preferredTerms) {
+                                               final CodedTextPreferredTerms preferredTerms,
+                                               final WebTemplate webTemplate) {
         if (clonedHelper.getChildren().isEmpty()) {
             return MappingOutcome.NOT_APPLICABLE;
         }
@@ -787,7 +817,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
         }
         return walk(clonedHelper.getChildren(), flatComposition, result,
                 clonedHelper.isHasSlot(), indexByHierarchyPath, baseClass, fhirVersion, issueCollector,
-                preferredTerms);
+                preferredTerms, webTemplate);
     }
 
     /**
@@ -802,7 +832,8 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
     private MappingOutcome invokeProgrammedMapping(final MappingHelper mappingHelper,
                                                    final JsonObject flatComposition,
                                                    final IBase result,
-                                                   final MappingIssueCollector issueCollector) {
+                                                   final MappingIssueCollector issueCollector,
+                                                   final WebTemplate webTemplate) {
         final String mappingCode = mappingHelper.getProgrammedMapping();
         log.info("Using mapping code: {}", mappingCode);
 
@@ -825,7 +856,9 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
                     flatComposition,
                     openEhrPopulator,
                     openFhirMapperUtils,
-                    stringUtils
+                    stringUtils,
+                    issueCollector,
+                    webTemplate
             );
         } catch (final RuntimeException e) {
             reportMappingFailure(e, mappingHelper, UNIDIRECTIONAL_TOOPENEHR, issueCollector);
