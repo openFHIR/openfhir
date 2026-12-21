@@ -1,7 +1,6 @@
 package com.syntaric.openfhir.util;
 
 import com.syntaric.openfhir.fc.schema.terminology.Terminology;
-import com.syntaric.openfhir.mapping.helpers.CodedTextPreferredTerms;
 import com.syntaric.openfhir.mapping.helpers.DataWithIndex;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.producers.FhirContextRegistry;
@@ -18,7 +17,6 @@ import java.util.List;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.hl7.fhir.instance.model.api.IBase;
 import org.hl7.fhir.instance.model.api.IBaseDatatype;
 import org.hl7.fhir.instance.model.api.IBaseEnumeration;
 import org.hl7.fhir.r4.model.*;
@@ -322,15 +320,9 @@ public class FhirInstancePopulator {
                                          final CodeableConcept data,
                                          final Terminology terminology,
                                          final MappingHelper mappingHelper) {
-        // a CodeableConcept target takes a coded text's preferred term as the display (else its value), any other
-        // target its value (spec, DV_CODED_TEXT); see CodedTextPreferredTerms
-        final boolean toCodeableConcept = toPopulate instanceof IBase target
-                && "CodeableConcept".equals(target.fhirType());
         data.getCoding().replaceAll(coding -> {
             final Coding translated = terminologyTranslator.translateToFhir(coding.getCode(), coding.getSystem(),
-                                                                            toCodeableConcept ? coding.getDisplay()
-                                                                                    : CodedTextPreferredTerms.codingDisplay(coding),
-                                                                            null, terminology);
+                                                                            coding.getDisplay(), null, terminology);
             return translated != null ? translated : coding;
         });
         // after translation, so the condition matches the FHIR systems that are actually written; the
@@ -339,17 +331,14 @@ public class FhirInstancePopulator {
             fhirConditionEvaluator.selectCodings(data, mappingHelper, toPopulate instanceof Coding,
                                                  fhirContextRegistry.getDefaultFhirPath());
         }
-        final String firstDisplayAsCoding = data.hasCoding()
-                ? CodedTextPreferredTerms.codingDisplay(data.getCodingFirstRep()) : null;
         if (toPopulate instanceof CodeableConcept) {
             data.copyValues((CodeableConcept) toPopulate);
         } else if (toPopulate instanceof Coding coding) {
             data.getCodingFirstRep().copyValues(coding);
-            coding.setDisplay(firstDisplayAsCoding);
         } else if (toPopulate instanceof Quantity q) {
             q.setValue(Long.parseLong(data.getText()));
             q.setCode(data.getCodingFirstRep().getCode());
-            q.setUnit(firstDisplayAsCoding);
+            q.setUnit(data.getCodingFirstRep().getDisplay());
         } else if (toPopulate instanceof Enumeration<?>) {
             ((Enumeration<?>) toPopulate).setValueAsString(data.getCodingFirstRep().getCode());
         } else if (toPopulate instanceof Identifier identifier) {
@@ -359,7 +348,7 @@ public class FhirInstancePopulator {
         } else {
             final String firstCode = data.getCodingFirstRep().getCode();
             final String firstSystem = data.getCodingFirstRep().getSystem();
-            final String firstDisplay = toCodeableConcept ? data.getCodingFirstRep().getDisplay() : firstDisplayAsCoding;
+            final String firstDisplay = data.getCodingFirstRep().getDisplay();
             final String text = data.getText();
             populateCodeableConceptCrossVersion(toPopulate, firstCode, firstSystem, firstDisplay, text);
         }

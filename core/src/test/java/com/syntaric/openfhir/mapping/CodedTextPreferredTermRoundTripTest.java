@@ -23,9 +23,9 @@ import org.junit.runners.Parameterized;
 
 /**
  * FHIRConnect pairs a CodeableConcept's {@code coding.display} with {@code defining_code/preferred_term} and its
- * {@code text} with {@code value}; a Coding's {@code display} pairs with {@code value} (spec, DV_CODED_TEXT). The flat
- * format has no preferred term for a DV_CODED_TEXT, so this runs the whole chain on every FHIR version: FHIR, RM
- * composition, FHIR.
+ * {@code text} with {@code value}; a Coding's {@code display} pairs with {@code value} (spec, DV_CODED_TEXT). To openEHR
+ * the engine writes the preferred term, in a composition only, as the flat format has none for a DV_CODED_TEXT. To FHIR
+ * it does not read it: {@code coding.display} stays the value.
  *
  * <p>FHIR to openEHR is not run on R5: the engine cannot evaluate FHIRPath on R5 here, as the R5 core package
  * ({@code hl7.fhir.r5.core}) is not on the classpath (HAPI-1758). openEHR to FHIR is, from a flat composition.
@@ -135,77 +135,22 @@ public class CodedTextPreferredTermRoundTripTest extends GenericTest {
         new FlatJsonUnmarshaller().unmarshal(new Gson().toJson(flat), webTemplate);
     }
 
-    @Test
-    public void displaySurvivesTheRoundTrip() {
-        final JsonObject observation = observation(toComposition());
-
-        final JsonObject method = observation.getAsJsonObject("method");
-        Assert.assertEquals(METHOD_TEXT, method.get("text").getAsString());
-        Assert.assertEquals("at1036", firstCoding(method).get("code").getAsString());
-        Assert.assertEquals(METHOD_DISPLAY, firstCoding(method).get("display").getAsString());
-
-        final JsonObject cuff = firstCoding(observation.getAsJsonObject("bodySite"));
-        Assert.assertEquals("at0015", cuff.get("code").getAsString());
-        Assert.assertEquals(CUFF_DISPLAY, cuff.get("display").getAsString());
-    }
-
-    /** A preferred term in the composition is the CodeableConcept coding's display, the value its text. */
-    @Test
-    public void preferredTermIsTheCodeableConceptDisplay() {
-        final Composition composition = flatComposition();
-        ((DvCodedText) composition.itemAtPath(METHOD)).getDefiningCode().setPreferredTerm(METHOD_DISPLAY);
-
-        final JsonObject method = observation(composition).getAsJsonObject("method");
-        Assert.assertEquals(METHOD_TEXT, method.get("text").getAsString());
-        Assert.assertEquals(METHOD_DISPLAY, firstCoding(method).get("display").getAsString());
-    }
-
-    /** A Coding target takes the value as its display, whether or not the coded text has a preferred term. */
-    @Test
-    public void codingTargetTakesTheValueOverAPreferredTerm() {
-        final Composition composition = flatComposition();
-        ((DvCodedText) composition.itemAtPath(CUFF)).getDefiningCode().setPreferredTerm("Thigh cuff (physical object)");
-
-        final JsonObject cuff = firstCoding(observation(composition).getAsJsonObject("bodySite"));
-        Assert.assertEquals(CUFF_DISPLAY, cuff.get("display").getAsString());
-    }
-
     /**
-     * Without a preferred term a CodeableConcept's coding takes the value as its display, as its text does. A flat
-     * input cannot carry a preferred term, so it is always this case.
+     * openEHR to FHIR does not read the preferred term: a CodeableConcept's coding takes the value as its display, as
+     * its text does, and so does a Coding target.
      */
     @Test
-    public void flatInputGivesTheValueAsDisplay() {
-        final JsonObject observation = observation(flatComposition());
+    public void toFhirKeepsTheValueAsDisplayOverAPreferredTerm() {
+        final Composition composition = flatComposition();
+        ((DvCodedText) composition.itemAtPath(METHOD)).getDefiningCode().setPreferredTerm(METHOD_DISPLAY);
+        ((DvCodedText) composition.itemAtPath(CUFF)).getDefiningCode().setPreferredTerm("Thigh cuff (physical object)");
 
+        final JsonObject observation = observation(composition);
         final JsonObject method = observation.getAsJsonObject("method");
         Assert.assertEquals(METHOD_TEXT, method.get("text").getAsString());
         Assert.assertEquals("at1036", firstCoding(method).get("code").getAsString());
         Assert.assertEquals(METHOD_TEXT, firstCoding(method).get("display").getAsString());
         Assert.assertEquals(CUFF_DISPLAY,
                             firstCoding(observation.getAsJsonObject("bodySite")).get("display").getAsString());
-    }
-
-    /** A composition (not a flat input) whose coded text has no preferred term: the display is the value. */
-    @Test
-    public void compositionWithoutPreferredTermGivesTheValueAsDisplay() {
-        final Composition composition = flatComposition();
-        final DvCodedText method = (DvCodedText) composition.itemAtPath(METHOD);
-        Assert.assertNull(method.getDefiningCode().getPreferredTerm());
-
-        final JsonObject concept = observation(composition).getAsJsonObject("method");
-        Assert.assertEquals(METHOD_TEXT, firstCoding(concept).get("display").getAsString());
-    }
-
-    /** The engine's own flat output, read back as flat, has lost the preferred term: the display is the value. */
-    @Test
-    public void flatOutputGivesTheValueAsDisplay() {
-        Assume.assumeFalse("FHIRPath is not available on R5, see the class comment", version == Spec.Version.R5);
-        final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, input(), webTemplate);
-        final Composition composition = new FlatJsonUnmarshaller().unmarshal(new Gson().toJson(flat), webTemplate);
-
-        Assert.assertEquals(METHOD_TEXT,
-                            firstCoding(observation(composition).getAsJsonObject("method")).get("display")
-                                    .getAsString());
     }
 }

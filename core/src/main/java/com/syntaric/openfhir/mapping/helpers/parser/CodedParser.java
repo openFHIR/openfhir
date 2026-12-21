@@ -3,7 +3,6 @@ package com.syntaric.openfhir.mapping.helpers.parser;
 import com.google.gson.JsonObject;
 
 import com.syntaric.openfhir.fc.FhirConnectConst;
-import com.syntaric.openfhir.mapping.helpers.CodedTextPreferredTerms;
 import com.syntaric.openfhir.mapping.helpers.DataWithIndex;
 import java.util.List;
 import org.apache.commons.lang3.StringUtils;
@@ -51,21 +50,10 @@ public class CodedParser {
         codeableConcept.setText(text);
 
         if (code != null || system != null) {
-            // FHIRConnect pairs coding.display with defining_code/preferred_term and text with value (spec,
-            // DV_CODED_TEXT). A DV_ORDINAL is not paired that way; its symbol's value stays the display, as the
-            // ordinal takes the text.
-            // Without a preferred term the display is the value. That fallback is the engine's decision, not the
-            // spec's: the spec marks display-from-value as not for openEHR to FHIR. It is kept on purpose, because a
-            // flat input never has a preferred term and would otherwise lose every display; do not remove it.
-            final String preferredTerm = fhirValueReaders.get(valueHolder, base,
-                                                              CodedTextPreferredTerms.FLAT_ATTRIBUTE, null);
-            Coding coding = new Coding(system, code,
-                                       ordinal == null && StringUtils.isNotEmpty(preferredTerm) ? preferredTerm : text);
+            Coding coding = new Coding(system, code, text);
             if (version != null) {
                 coding.setVersion(version);
             }
-            // a Coding (rather than a CodeableConcept) target takes the value as its display
-            CodedTextPreferredTerms.setValue(coding, text);
             codeableConcept.addCoding(coding);
         }
 

@@ -3,6 +3,7 @@ package com.syntaric.openfhir.mapping.helpers;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.nedap.archie.rm.composition.Composition;
+import com.nedap.archie.rm.datavalues.DvCodedText;
 import com.syntaric.openfhir.operations.MappingIssueCollector;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -61,10 +62,7 @@ public class CodedTextPreferredTermsTest {
     }
 
     private static String termAt(final Composition composition, final int event) {
-        final JsonObject flat = new Gson().fromJson(CodedTextPreferredTerms.toFlatJson(composition, webTemplate),
-                                                    JsonObject.class);
-        final String key = EVENT + event + "/position" + CodedTextPreferredTerms.FLAT_SUFFIX;
-        return flat.has(key) ? flat.get(key).getAsString() : null;
+        return termAt(composition, webTemplate, EVENT + event + "/position");
     }
 
     /** The SDK closes the gaps in x:0, x:2, x:3; a term follows its coded text to x:1 and x:2. */
@@ -87,11 +85,11 @@ public class CodedTextPreferredTermsTest {
         Assert.assertTrue(issues.getIssues().toString(), issues.isEmpty());
     }
 
+    /** The preferred term of the composition's coded text at the flat path the SDK writes it at. */
     private static String termAt(final Composition composition, final WebTemplate template, final String path) {
-        final JsonObject flat = new Gson().fromJson(CodedTextPreferredTerms.toFlatJson(composition, template),
-                                                    JsonObject.class);
-        final String key = path + CodedTextPreferredTerms.FLAT_SUFFIX;
-        return flat.has(key) ? flat.get(key).getAsString() : null;
+        final DvCodedText codedText = CodedTextPreferredTerms.codedTextAt(composition, template, path);
+        Assert.assertNotNull("no coded text at " + path, codedText);
+        return codedText.getDefiningCode().getPreferredTerm();
     }
 
     private static JsonObject renamed(final JsonObject flat, final String from, final String to) {

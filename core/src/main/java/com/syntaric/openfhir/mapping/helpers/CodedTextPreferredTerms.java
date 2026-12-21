@@ -2,7 +2,6 @@ package com.syntaric.openfhir.mapping.helpers;
 
 import static com.syntaric.openfhir.util.OpenFhirStringUtils.RECURRING_SYNTAX;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.nedap.archie.rm.composition.Composition;
@@ -19,42 +18,26 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.ehrbase.openehr.sdk.serialisation.exception.MarshalException;
 import org.ehrbase.openehr.sdk.serialisation.flatencoding.std.marshal.StdFromCompositionWalker;
-import org.ehrbase.openehr.sdk.serialisation.jsonencoding.ArchieObjectMapperProvider;
 import org.ehrbase.openehr.sdk.serialisation.walker.Context;
 import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
-import org.hl7.fhir.r4.model.Coding;
 
 /**
- * Carries {@code DV_CODED_TEXT.defining_code.preferred_term} past the flat format.
+ * Carries {@code DV_CODED_TEXT.defining_code.preferred_term} from FHIR to an openEHR composition, past the flat format.
  *
  * <p>FHIRConnect pairs a CodeableConcept's {@code coding.display} with {@code defining_code/preferred_term} and its
  * {@code text} with {@code value} (spec, DV_CODED_TEXT). The ehrbase SDK's flat format has no input for the preferred
  * term of a DV_CODED_TEXT: it reads and writes only {@code |code}, {@code |value}, {@code |terminology} and
  * {@code |formatting}, and rejects any other attribute.
  *
- * <ul>
- *     <li>FHIR to openEHR: an instance holds the terms of one mapping call, keyed by the coded text's flat path, next
- *     to (not in) the flat json the call builds. {@link #apply} sets them on the composition the flat json is
- *     unmarshalled to. A flat result does not carry them.</li>
- *     <li>openEHR to FHIR: {@link #toFlatJson} marshals a composition to the same flat json the SDK writes, plus the
- *     key {@code <coded text path>}{@link #FLAT_SUFFIX} for every coded text that has a preferred term. That flat
- *     json is the input of the openEHR to FHIR mapping (the mapping engine, and the custom mappings it hands values
- *     to); it is not returned to the caller of {@code ToFhir}.</li>
- * </ul>
+ * <p>An instance holds the terms of one FHIR to openEHR mapping call, keyed by the coded text's flat path, next to (not
+ * in) the flat json the call builds. {@link #apply} sets them on the composition the flat json is unmarshalled to. A
+ * flat result does not carry them. openEHR to FHIR does not read them: {@code coding.display} stays the value there.
  *
  * <p>A coded text is matched by its flat path, which the SDK's own walker builds. Nothing is kept between calls.
  */
 @Slf4j
 public final class CodedTextPreferredTerms {
-
-    /** Attribute of a coded text's preferred term in the flat json {@link #toFlatJson} builds for openEHR to FHIR. */
-    public static final String FLAT_ATTRIBUTE = "openfhir_preferred_term";
-    public static final String FLAT_SUFFIX = "|" + FLAT_ATTRIBUTE;
-
-    /** User data on a parsed defining-code Coding: the coded text's value, see {@link #codingDisplay}. */
-    private static final String VALUE_USER_DATA = CodedTextPreferredTerms.class.getName() + ".value";
 
     /**
      * A preferred term, with the defining code it was given for ({@code |code} and {@code |terminology} as written)
@@ -75,28 +58,6 @@ public final class CodedTextPreferredTerms {
 
     private final TreeMap<String, Term> byPath = new TreeMap<>();
     private long writes;
-
-    /**
-     * Notes the coded text's value on the Coding parsed from its defining code. That Coding's display is the
-     * preferred term (else the value), which is what a CodeableConcept target takes; a Coding target takes the value
-     * (spec, DV_CODED_TEXT, Coding).
-     */
-    public static void setValue(final Coding coding, final String value) {
-        if (coding != null && value != null) {
-            coding.setUserData(VALUE_USER_DATA, value);
-        }
-    }
-
-    /**
-     * The display for a Coding target: the coded text's value when the coding is a defining code as parsed, else the
-     * coding's own display (a term mapping's target, or a coding the terminology translation returned).
-     */
-    public static String codingDisplay(final Coding coding) {
-        if (coding == null) {
-            return null;
-        }
-        return coding.getUserData(VALUE_USER_DATA) instanceof String value ? value : coding.getDisplay();
-    }
 
     /**
      * Holds the preferred term of the coded text at {@code path}, given for the defining code written there. A
@@ -170,8 +131,7 @@ public final class CodedTextPreferredTerms {
         if (composition == null || byPath.isEmpty()) {
             return new Outcome(0, List.of());
         }
-        final CodedTextWalker walker = new CodedTextWalker(false);
-        walker.walk(composition, new LinkedHashMap<>(), webTemplate, null, webTemplate.getTemplateId());
+        final Map<String, DvCodedText> codedTexts = codedTextsByFlatPath(composition, webTemplate);
         final Map<String, TreeSet<Integer>> indices = indicesInUse(flat);
 
         int applied = 0;
@@ -183,7 +143,7 @@ public final class CodedTextPreferredTerms {
                 log.debug("The coded text at {} was removed from the flat json; its preferred term is dropped", path);
                 continue;
             }
-            final DvCodedText codedText = walker.codedTexts.get(withoutZeroIndices(renumber(path, indices)));
+            final DvCodedText codedText = codedTexts.get(withoutZeroIndices(renumber(path, indices)));
             final CodePhrase definingCode = codedText == null ? null : codedText.getDefiningCode();
             final String reason;
             if (definingCode == null) {
@@ -217,18 +177,19 @@ public final class CodedTextPreferredTerms {
     }
 
     /**
-     * Marshals the composition to flat json, as {@code FlatJsonMarshaller} does, adding the key
-     * {@code <coded text path>|openfhir_preferred_term} for every coded text whose defining code has a preferred
-     * term.
+     * The composition's coded texts by the flat path the SDK writes them at, each {@code :0} index left out (see
+     * {@link #withoutZeroIndices}).
      */
-    public static String toFlatJson(final Composition composition, final WebTemplate webTemplate) {
-        final Map<String, Object> flat = new LinkedHashMap<>();
-        new CodedTextWalker(true).walk(composition, flat, webTemplate, null, webTemplate.getTemplateId());
-        try {
-            return ArchieObjectMapperProvider.getObjectMapper().writeValueAsString(flat);
-        } catch (final JsonProcessingException e) {
-            throw new MarshalException(e.getMessage(), e);
-        }
+    static Map<String, DvCodedText> codedTextsByFlatPath(final Composition composition, final WebTemplate webTemplate) {
+        final CodedTextWalker walker = new CodedTextWalker();
+        walker.walk(composition, new LinkedHashMap<>(), webTemplate, null, webTemplate.getTemplateId());
+        return walker.codedTexts;
+    }
+
+    /** The composition's coded text at {@code flatPath} as the SDK writes it, or null. */
+    static DvCodedText codedTextAt(final Composition composition, final WebTemplate webTemplate,
+                                   final String flatPath) {
+        return codedTextsByFlatPath(composition, webTemplate).get(withoutZeroIndices(flatPath));
     }
 
     private static List<String> definingCode(final JsonObject flat, final String path) {
@@ -315,17 +276,12 @@ public final class CodedTextPreferredTerms {
     }
 
     /**
-     * The SDK's flat marshalling walk, noting the flat path of every coded text it writes. (A term mapping's target
-     * is a CODE_PHRASE, whose {@code |preferred_term} the flat format already carries.)
+     * The SDK's flat marshalling walk, noting the flat path of every coded text it writes. Its flat output is thrown
+     * away. (A term mapping's target is a CODE_PHRASE, whose {@code |preferred_term} the flat format already carries.)
      */
     private static final class CodedTextWalker extends StdFromCompositionWalker {
 
-        private final boolean addPreferredTerms;
         private final Map<String, DvCodedText> codedTexts = new HashMap<>();
-
-        private CodedTextWalker(final boolean addPreferredTerms) {
-            this.addPreferredTerms = addPreferredTerms;
-        }
 
         @Override
         protected void preHandle(final Context<Map<String, Object>> context) {
@@ -336,11 +292,6 @@ public final class CodedTextPreferredTerms {
             }
             final String path = context.getFlatHelper().buildNamePath(context, true);
             codedTexts.putIfAbsent(withoutZeroIndices(path), codedText);
-            final String preferredTerm = codedText.getDefiningCode() == null ? null
-                    : codedText.getDefiningCode().getPreferredTerm();
-            if (addPreferredTerms && StringUtils.isNotEmpty(preferredTerm)) {
-                context.getObjectDeque().peek().put(path + FLAT_SUFFIX, preferredTerm);
-            }
         }
     }
 }

@@ -25,6 +25,7 @@ import com.syntaric.openfhir.util.*;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.apache.commons.io.IOUtils;
+import org.ehrbase.openehr.sdk.serialisation.flatencoding.std.marshal.FlatJsonMarshaller;
 import org.ehrbase.openehr.sdk.serialisation.flatencoding.std.umarshal.FlatJsonUnmarshaller;
 import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
 import org.hl7.fhir.instance.model.api.IBase;
@@ -134,7 +135,8 @@ public abstract class GenericTest {
                 openFhirMapperUtils,
                 (section, context, elapsedMs) -> { /* no-op metrics in tests */ },
                 new ToFhirNullFlavour(openFhirStringUtils, fhirInstanceCreatorUtility));
-        toFhir = new ToFhir(new Gson(),
+        toFhir = new ToFhir(new FlatJsonMarshaller(),
+                new Gson(),
                 helpersCreator,
                 new TestToFhirPrePostProcessor(),
                 toFhirMappingEngine,
