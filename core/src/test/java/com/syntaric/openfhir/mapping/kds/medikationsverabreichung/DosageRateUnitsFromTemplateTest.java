@@ -33,7 +33,8 @@ import org.junit.Test;
  * The {@code ratio_to_dosage_action} mapping code turns a FHIR rateRatio into the administration rate (at0134,
  * a DV_QUANTITY) and duration of CLUSTER.dosage.v2. Which units the rate may carry is the template's to say: the
  * units constraint of that DV_QUANTITY node, any unit when it has none. A rate in a unit the template does not
- * allow is not written, and the outcome says so.
+ * allow is converted (UCUM) to one it does; when there is none it converts to, it is not written, and the outcome
+ * says so.
  *
  * <p>The KDS template allows {@code l/h}, {@code ml/h}, {@code ml/s} and {@code ml/min} there. The fixture's
  * rate is 450 mg / 1 h, i.e. {@code mg/h}.
@@ -136,24 +137,101 @@ public class DosageRateUnitsFromTemplateTest extends KdsGenericTest {
     }
 
     /**
-     * UCUM is case-sensitive: {@code Mg} is megagram, not milligram. Only the litre has two spellings.
+     * UCUM is case-sensitive: {@code Mg} is megagram, not milligram, so {@code Mg/h} is not the template's
+     * {@code mg/h} spelled differently. It is converted to it, like any other unit of the same kind.
      */
     @Test
-    public void unitsDifferingInCaseOtherThanTheLitre_doNotMatch() {
-        final WebTemplateInputValue mgPerHour = new WebTemplateInputValue();
-        mgPerHour.setValue("mg/h");
-        mgPerHour.setLabel("mg/h");
-        rateUnitInput().getList().add(mgPerHour);
+    public void unitsDifferingInCaseOtherThanTheLitre_areDifferentUnits() {
+        restrictRateUnitsTo("mg/h");
         final Bundle bundle = getTestBundle(INPUT);
-        setRateNumeratorUnit(bundle, "Mg");
+        setRateNumeratorUnit(bundle, "Mg"); // 450 Mg / 1 h
 
         final MappingIssueCollector issues = new MappingIssueCollector();
         final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate, issues);
 
-        Assert.assertFalse(flat.has(RATE + "|unit"));
+        Assert.assertEquals("mg/h", flat.getAsJsonPrimitive(RATE + "|unit").getAsString());
+        Assert.assertEquals(4.5e11, flat.getAsJsonPrimitive(RATE + "|magnitude").getAsDouble(), 0);
+        Assert.assertTrue(rateWarnings(issues).toString(), rateWarnings(issues).isEmpty());
+    }
+
+    /**
+     * A rate in a unit the template does not allow is converted to the first unit the template allows that measures
+     * the same thing: 450 mL / 1 h is 0.45 l/h.
+     */
+    @Test
+    public void rateInAUnitTheTemplateDoesNotAllow_isConvertedToOneItDoes() {
+        restrictRateUnitsTo("l/h");
+        final Bundle bundle = getTestBundle(INPUT);
+        setRateNumeratorUnit(bundle, "mL");
+
+        final MappingIssueCollector issues = new MappingIssueCollector();
+        final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate, issues);
+
+        Assert.assertEquals("l/h", flat.getAsJsonPrimitive(RATE + "|unit").getAsString());
+        Assert.assertEquals(0.45, flat.getAsJsonPrimitive(RATE + "|magnitude").getAsDouble(), 1e-12);
+        Assert.assertEquals(1, flat.getAsJsonPrimitive(DURATION).getAsInt());
+        Assert.assertTrue(rateWarnings(issues).toString(), rateWarnings(issues).isEmpty());
+    }
+
+    /**
+     * The time part converts too: 450 mL over 30 min is 15 mL/min, written as 900 ml/h when the template allows
+     * only that. The duration is still the 30 minutes that were sent.
+     */
+    @Test
+    public void rateOverATimeTheTemplateDoesNotAllow_isConvertedToOneItDoes() {
+        restrictRateUnitsTo("ml/h");
+        final Bundle bundle = getTestBundle(INPUT);
+        setRateNumeratorUnit(bundle, "mL");
+        final Quantity denominator = administration(bundle).getDosage().getRateRatio().getDenominator();
+        denominator.setValue(30);
+        denominator.setCode("min");
+        denominator.setUnit("min");
+
+        final MappingIssueCollector issues = new MappingIssueCollector();
+        final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate, issues);
+
+        Assert.assertEquals("ml/h", flat.getAsJsonPrimitive(RATE + "|unit").getAsString());
+        Assert.assertEquals(900.0, flat.getAsJsonPrimitive(RATE + "|magnitude").getAsDouble(), 1e-9);
+        Assert.assertEquals(30, flat.getAsJsonPrimitive(
+                "kds_medikamentenverabreichungen/arzneimittelanwendung:0/dosierung/verabreichungsdauer/duration_value|minute")
+                .getAsInt());
+        Assert.assertTrue(rateWarnings(issues).toString(), rateWarnings(issues).isEmpty());
+    }
+
+    /**
+     * Of the template's units, the one that is the same unit spelled differently wins over a conversion: with
+     * {@code l/h} listed first, {@code mL/h} is still written as 450 {@code ml/h}, not 0.45 {@code l/h}.
+     */
+    @Test
+    public void theSameUnitSpelledDifferently_winsOverAConversion() {
+        restrictRateUnitsTo("l/h", "ml/h");
+        final Bundle bundle = getTestBundle(INPUT);
+        setRateNumeratorUnit(bundle, "mL");
+
+        final MappingIssueCollector issues = new MappingIssueCollector();
+        final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate, issues);
+
+        Assert.assertEquals("ml/h", flat.getAsJsonPrimitive(RATE + "|unit").getAsString());
+        Assert.assertEquals(450.0, flat.getAsJsonPrimitive(RATE + "|magnitude").getAsDouble(), 0);
+    }
+
+    /**
+     * A unit that is not UCUM cannot be converted: against a template that constrains the units, the rate is
+     * dropped with a warning, and nothing throws.
+     */
+    @Test
+    public void rateInANonUcumUnit_isDroppedWithAWarning() {
+        final Bundle bundle = getTestBundle(INPUT);
+        setRateNumeratorUnit(bundle, "Tropfen");
+
+        final MappingIssueCollector issues = new MappingIssueCollector();
+        final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate, issues);
+
+        Assert.assertFalse(flat.has(RATE + "|magnitude"));
+        Assert.assertEquals(1, flat.getAsJsonPrimitive(DURATION).getAsInt());
         final List<MappingIssueCollector.MappingIssue> warnings = rateWarnings(issues);
         Assert.assertEquals(issues.getIssues().toString(), 1, warnings.size());
-        Assert.assertTrue(warnings.get(0).diagnostics(), warnings.get(0).diagnostics().contains("'Mg/h'"));
+        Assert.assertTrue(warnings.get(0).diagnostics(), warnings.get(0).diagnostics().contains("'Tropfen/h'"));
     }
 
     @Test
@@ -171,12 +249,12 @@ public class DosageRateUnitsFromTemplateTest extends KdsGenericTest {
     }
 
     /**
-     * The mapping code writes to a fixed child of the dosage cluster. A template without that element is reported,
-     * and the rate is written in whatever unit it has: there is nothing to check it against. (Before the units came
-     * from the template, only {@code l/h}, {@code ml/h}, {@code ml/s} and {@code ml/min} were written there.)
+     * The mapping code writes to a fixed child of the dosage cluster. A template without that element cannot hold
+     * the rate: writing it anyway would make the whole composition fail ("Could not consume Parts"). So the rate is
+     * dropped with a warning, and the rest of the composition is still built.
      */
     @Test
-    public void rateElementMissingFromTheTemplate_isReportedAndStillWritten() {
+    public void rateElementMissingFromTheTemplate_isDroppedWithAWarning() {
         final List<WebTemplateNode> elements = webTemplate.getTree().findMatching(
                 n -> "ELEMENT".equals(n.getRmType())
                         && n.getAqlPath().contains("openEHR-EHR-CLUSTER.dosage.v2")
@@ -191,12 +269,17 @@ public class DosageRateUnitsFromTemplateTest extends KdsGenericTest {
         final MappingIssueCollector issues = new MappingIssueCollector();
         final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, getTestBundle(INPUT), webTemplate, issues);
 
-        Assert.assertEquals(450.0, flat.getAsJsonPrimitive(RATE + "|magnitude").getAsDouble(), 0);
-        Assert.assertEquals("mg/h", flat.getAsJsonPrimitive(RATE + "|unit").getAsString());
+        Assert.assertFalse(flat.has(RATE + "|magnitude"));
+        Assert.assertFalse(flat.has(RATE + "|unit"));
+        Assert.assertEquals(1, flat.getAsJsonPrimitive(DURATION).getAsInt());
         final List<MappingIssueCollector.MappingIssue> warnings = rateWarnings(issues);
         Assert.assertEquals(issues.getIssues().toString(), 1, warnings.size());
         Assert.assertTrue(warnings.get(0).diagnostics(),
                 warnings.get(0).diagnostics().contains("not found in the template"));
+
+        // the composition is built: nothing was written to a path the template does not have
+        Assert.assertNotNull(toOpenEhr.fhirToCompositionRm(context, getTestBundle(INPUT), webTemplate,
+                new MappingIssueCollector()));
     }
 
     /**
@@ -219,7 +302,7 @@ public class DosageRateUnitsFromTemplateTest extends KdsGenericTest {
         Assert.assertTrue(rateUnitInput(webTemplate).getList().stream().anyMatch(u -> "ml/h".equals(u.getValue())));
 
         final Bundle bundle = getTestBundle(INPUT);
-        setRateNumeratorUnit(bundle, "mL"); // ml/h: allowed by the helpers' template, not by the request's
+        setRateNumeratorUnit(bundle, "mL"); // ml/h: allowed by the helpers' template, not as such by the request's
         final MedicationAdministration administration = administration(bundle);
         helpers.forEach(helper -> {
             helper.setGeneratingFhirResource(administration);
@@ -237,12 +320,10 @@ public class DosageRateUnitsFromTemplateTest extends KdsGenericTest {
         final JsonObject flat = engine.mapToOpenEhr(helpers, new JsonObject(), administration, true, new HashMap<>(),
                 Spec.Version.R4, issues, reuploaded);
 
-        Assert.assertTrue("the duration is mapped, so the mapping code ran: " + flat,
-                flat.has("kds_medikamentenverabreichungen/arzneimittelanwendung:0/dosierung/verabreichungsdauer/duration_value|hour"));
-        Assert.assertFalse(flat.toString(), flat.has(RATE + "|unit"));
-        final List<MappingIssueCollector.MappingIssue> warnings = rateWarnings(issues);
-        Assert.assertEquals(issues.getIssues().toString(), 1, warnings.size());
-        Assert.assertTrue(warnings.get(0).diagnostics(), warnings.get(0).diagnostics().contains("[l/h]"));
+        // the helpers' template would have kept 450 ml/h; the request's allows only l/h, so it is converted
+        Assert.assertEquals(flat.toString(), "l/h", flat.getAsJsonPrimitive(RATE + "|unit").getAsString());
+        Assert.assertEquals(0.45, flat.getAsJsonPrimitive(RATE + "|magnitude").getAsDouble(), 1e-12);
+        Assert.assertTrue(rateWarnings(issues).toString(), rateWarnings(issues).isEmpty());
     }
 
     private static MedicationAdministration administration(final Bundle bundle) {
@@ -270,6 +351,20 @@ public class DosageRateUnitsFromTemplateTest extends KdsGenericTest {
                         && n.getAqlPath().endsWith("/items[at0134]/value"));
         Assert.assertEquals(1, rates.size());
         return rates.get(0);
+    }
+
+    /**
+     * Makes the parsed template allow only {@code units} for the administration rate, in that order.
+     */
+    private void restrictRateUnitsTo(final String... units) {
+        final List<WebTemplateInputValue> list = rateUnitInput().getList();
+        list.clear();
+        for (final String unit : units) {
+            final WebTemplateInputValue value = new WebTemplateInputValue();
+            value.setValue(unit);
+            value.setLabel(unit);
+            list.add(value);
+        }
     }
 
     /**

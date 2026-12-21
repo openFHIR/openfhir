@@ -54,14 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `initMappingCache(FhirConnectContext, MappingIssueCollector)` instead; it rejects a `null` collector. A subclass
   that overrides or calls the one-argument method still compiles
 - to openEHR: the `ratio_to_dosage` and `ratio_to_dosage_action` mapping codes (R4 only) write the administration
-  rate in the units the template allows for it (any unit when it does not constrain them) instead of only `l/h`,
-  `ml/h`, `ml/s` or `ml/min`. Units match exactly, except that `L` and `l` (litre) are the same: `mL/h` is written
-  as the template's `ml/h`. Units are no longer lowercased, so where the template does not constrain them `mL/h`
-  is now stored as `mL/h`, not `ml/h`. A rate in a unit the template does not allow, or with no unit, is still not
-  written, but is now reported as a warning in the outcome instead of being dropped silently; so is a template
-  without the rate element the mapping code writes to; the rate is then written in any unit, where only those four
-  units were written before. Java API callers that map without a template (`ToOpenEhrMappingEngine.mapToOpenEhr`
-  without one, a mapping code's overload without one) get no unit check at all
+  rate in a unit the template allows (any unit when it does not constrain them), instead of only `l/h`, `ml/h`,
+  `ml/s` or `ml/min`. A rate in another unit is converted by UCUM (`mL/min` to `ml/h`); the rate's unit is no
+  longer lowercased. A rate that cannot be converted, has no unit, or whose element the template lacks is not
+  written, and is now reported as a warning instead of being dropped silently
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently
