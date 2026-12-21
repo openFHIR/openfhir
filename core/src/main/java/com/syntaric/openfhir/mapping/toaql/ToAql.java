@@ -17,6 +17,7 @@ import com.syntaric.openfhir.manager.FhirConnectManager;
 import com.syntaric.openfhir.manager.OptManager;
 import com.syntaric.openfhir.mapping.helpers.HelpersCreator;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
+import com.syntaric.openfhir.operations.MappingIssueCollector;
 import com.syntaric.openfhir.rest.RequestValidationException;
 import com.syntaric.openfhir.util.OpenEhrTemplateUtils;
 import com.syntaric.openfhir.util.OpenFhirMapperUtils;
@@ -425,7 +426,9 @@ public class ToAql {
         final String templateId = OpenFhirMappingContext.normalizeTemplateId(context.getTemplateId());
         // parsed for its validation side effect: reports a missing/unparseable template before mapping starts
         templateUtils.parseWebTemplate(optManager.byTemplateIdAndOrganization(templateId));
-        prodOpenFhirMappingContext.initMappingCache(context.getFhirConnectContext());
+        // an AQL response has no OperationOutcome: the issues (names the context lists that aren't uploaded) are left
+        // out here on purpose; they were logged when the context's models were joined
+        prodOpenFhirMappingContext.initMappingCache(context.getFhirConnectContext(), new MappingIssueCollector());
     }
 
     private FhirConnectContextEntity getContext(final String templateId,

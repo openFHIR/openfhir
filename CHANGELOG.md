@@ -48,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   to `openfhir.operations.outcome-verbosity`). `$toopenehr` returns it in its `outcome` parameter; `$tofhir`
   returns it in the Bundle's OperationOutcome, which it adds for R4 Bundles only, as for all its issues. A context
   none of whose archetypes, or none of whose listed extensions, exist still fails as before
+- For code that extends the engine: `ProdDefaultOpenFhirMappingContext.initMappingCache(FhirConnectContext)` and
+  `prepareJoinedModels(Context)` are now `protected` (the latter deprecated for removal), because neither reports
+  the issues above. Call `initMappingCache(FhirConnectContext, MappingIssueCollector)` instead; it rejects a `null`
+  collector. A subclass that overrides or calls the one-argument method still compiles
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently

@@ -144,7 +144,7 @@ public class ProdDefaultOpenFhirMappingContextTest {
     }
 
     @Test
-    public void withoutACollector_theIssuesAreStillKeptForLaterRequests() {
+    public void theOneArgumentPath_keepsTheIssuesForLaterReports() {
         final FhirConnectContext context = context("Issue context", List.of(MAIN_ARCHETYPE, MISSING_ARCHETYPE),
                 null, null);
         mappingContext.initMappingCache(context);
@@ -153,6 +153,17 @@ public class ProdDefaultOpenFhirMappingContextTest {
         mappingContext.reportIssues(TEMPLATE, collector);
 
         Assert.assertEquals(1, collector.getIssues().size());
+    }
+
+    @Test
+    public void aNullCollector_isRejected_soTheIssuesCannotBeDroppedSilently() {
+        final FhirConnectContext context = context("Issue context", List.of(MAIN_ARCHETYPE, MISSING_ARCHETYPE),
+                null, null);
+
+        Assert.assertThrows(NullPointerException.class, () -> mappingContext.initMappingCache(context, null));
+        // rejected before anything is loaded
+        Assert.assertTrue(mappingContext.getRepository().isEmpty());
+        Assert.assertThrows(NullPointerException.class, () -> mappingContext.reportIssues(TEMPLATE, null));
     }
 
     @Test

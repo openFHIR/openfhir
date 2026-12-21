@@ -17,6 +17,7 @@ import org.springframework.web.context.annotation.RequestScope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -40,24 +41,29 @@ public class ProdDefaultOpenFhirMappingContext extends OpenFhirMappingContext {
     }
 
     /**
-     * Same as {@link #initMappingCache(FhirConnectContext)}, then reports the issues kept with the (possibly
-     * already initialized) repository of the context into the given collector, see {@link #reportIssues}: a model
-     * mapper or extension the context lists that isn't uploaded is reported on every request, not only on the one
-     * that built the repository.
+     * Builds the repository of the given context unless this request already has it (see
+     * {@link #initMappingCache(FhirConnectContext)}), then reports the issues kept with it into the given collector,
+     * see {@link #reportIssues}: a model mapper or extension the context lists that isn't uploaded is reported on
+     * every request, not only on the one that built the repository. This is the only public entry point; a caller
+     * that has no outcome to return the issues in passes a collector of its own and leaves them out deliberately.
      *
-     * @param issueCollector collector of the current request; nothing is reported if null
+     * @param issueCollector collector of the current request; never null
+     * @throws NullPointerException if issueCollector is null
      */
     public void initMappingCache(final FhirConnectContext context, final MappingIssueCollector issueCollector) {
+        Objects.requireNonNull(issueCollector, "issueCollector");
         initMappingCache(context);
         reportIssues(context.getContext().getTemplate().getId(), issueCollector);
     }
 
     /**
      * Builds the repository of the given context (and of its sub-contexts) unless it already exists, keeping the
-     * issues found while joining their models with it. Reports nothing; see
-     * {@link #initMappingCache(FhirConnectContext, MappingIssueCollector)}.
+     * issues found while joining their models with it. Reports nothing, so it is not public: callers use
+     * {@link #initMappingCache(FhirConnectContext, MappingIssueCollector)}, and so should code in this package,
+     * which {@code protected} does not keep out. Subclasses override it to change where the repository comes from
+     * (e.g. an application-scoped cache); keep the override protected.
      */
-    public void initMappingCache(final FhirConnectContext context) {
+    protected void initMappingCache(final FhirConnectContext context) {
         final String templateId = context.getContext().getTemplate().getId();
         final String normalizedRepoId = normalizeTemplateId(templateId);
         if (repository.containsKey(normalizedRepoId)) {
@@ -115,12 +121,13 @@ public class ProdDefaultOpenFhirMappingContext extends OpenFhirMappingContext {
 
     /**
      * Same as {@link #loadJoinedModels(FhirConnectContext)} without the issues: names that resolve to no stored
-     * model mapper are left out, and logged, not collected, so no request reports them.
+     * model mapper are left out, and logged, not collected, so no request reports them. Kept, protected, only so a
+     * subclass built against the previous version still compiles.
      *
      * @deprecated use {@link #loadJoinedModels(FhirConnectContext)}, which also returns the issues to report
      */
-    @Deprecated
-    public List<OpenFhirFhirConnectModelMapper> prepareJoinedModels(final Context context) {
+    @Deprecated(forRemoval = true)
+    protected List<OpenFhirFhirConnectModelMapper> prepareJoinedModels(final Context context) {
         final String templateId = context.getTemplate() == null ? null : context.getTemplate().getId();
         return joinModels(templateId, context, this::findModels).mappers();
     }

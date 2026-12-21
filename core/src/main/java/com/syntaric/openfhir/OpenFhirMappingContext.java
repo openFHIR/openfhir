@@ -273,12 +273,11 @@ public abstract class OpenFhirMappingContext {
      * the collector already holds is not added again.
      *
      * @param templateId     template id of the context, as given to the mapping (normalized here)
-     * @param issueCollector collector of the current request; nothing is reported if null
+     * @param issueCollector collector of the current request; never null
+     * @throws NullPointerException if issueCollector is null
      */
-    public void reportIssues(final String templateId, final MappingIssueCollector issueCollector) {
-        if (issueCollector == null) {
-            return;
-        }
+    protected void reportIssues(final String templateId, final MappingIssueCollector issueCollector) {
+        Objects.requireNonNull(issueCollector, "issueCollector");
         reportIssues(repository.get(normalizeTemplateId(templateId)), issueCollector, new HashSet<>());
     }
 
