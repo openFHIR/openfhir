@@ -330,6 +330,7 @@
           "value" : {
             "_type" : "DV_QUANTITY",
             "units" : "mg",
+            "units_system" : "http://unitsofmeasure.org",
             "magnitude" : 1500.0
           },
           "archetype_node_id" : "at0144"

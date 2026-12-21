@@ -56,8 +56,8 @@ public class DosageQuantityToRangeUnitsSystemTest {
     }
 
     /**
-     * FHIR → openEHR → FHIR through both legs of {@code dosageQuantityToRange}: a bound's system other than UCUM
-     * travels as its units_system and comes back; a UCUM bound writes none and comes back as UCUM.
+     * FHIR → openEHR → FHIR through both legs of {@code dosageQuantityToRange}: each bound's system, UCUM or not,
+     * travels as its units_system and comes back.
      */
     @Test
     public void doseRangeSystemsSurviveTheRoundTrip() {
@@ -82,7 +82,7 @@ public class DosageQuantityToRangeUnitsSystemTest {
         Assert.assertTrue(dosage.applyFhirToOpenEhrMapping(
                 helper, range, helper.getPossibleRmTypes(), flat, populator, mapperUtils, stringUtils));
         Assert.assertEquals(flat.toString(), EDQM, flat.get(intervalPath + "/lower|units_system").getAsString());
-        Assert.assertFalse(flat.toString(), flat.has(intervalPath + "/upper|units_system"));
+        Assert.assertEquals(flat.toString(), UCUM, flat.get(intervalPath + "/upper|units_system").getAsString());
 
         final DataWithIndex back = dosage.applyOpenEhrToFhirMapping(helper, List.copyOf(flat.keySet()), flat, 0,
                 intervalPath, "MedicationStatement", "dose.as(Range)", stringUtils, mapperUtils);

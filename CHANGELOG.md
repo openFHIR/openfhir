@@ -53,17 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `prepareJoinedModels(Context)` is removed (use `loadJoinedModels(FhirConnectContext)`). Call
   `initMappingCache(FhirConnectContext, MappingIssueCollector)` instead; it rejects a `null` collector. A subclass
   that overrides or calls the one-argument method still compiles
-- `Quantity.system` now maps to `DV_QUANTITY.units_system` and back, as the FHIRConnect spec pairs them, on every
-  FHIR version and for the bounds of a `DV_INTERVAL<DV_QUANTITY>`. The `dosageQuantityToRange` and
-  `ratio_to_dosage*` programmed mappings (R4 only) carry it too; `ratio_to_dv_quantity`, and `ratio_to_dosage*`
-  without a duration, still give UCUM, as a combined unit has no single system. Before, the system was dropped,
-  so a unit code from another system (e.g. EDQM, SNOMED CT) came back from openEHR labelled as UCUM. UCUM itself
-  is not written: openEHR assumes it when `units_system` is absent, and to FHIR fills it in then, for Range bounds
-  too (they used to get no system). A unit the terminology translates to openEHR takes the system of the
-  translation, or none (read as UCUM) if the translation names none
-- to FHIR: the unit translator now gets the unit's `units_system`, or UCUM when there is none. Before, a Quantity
-  always went as UCUM and a Range bound with no system, so a translator that matches by system may now translate
-  units differently, Range bounds especially
+- `Quantity.system` maps to `DV_QUANTITY.units_system` and back, as the FHIRConnect spec pairs them, UCUM
+  included, also for Range bounds and the `dosageQuantityToRange` and `ratio_to_dosage*` mappings. Before, it was
+  dropped, so a unit from another system (EDQM, SNOMED CT) came back from openEHR labelled as UCUM. A unit the
+  terminology translates takes the translation's system. To FHIR, UCUM is still filled in when `units_system` is
+  absent, now also for Range bounds, so a Quantity sent with no system gains `units_system` UCUM on its next trip
+  to openEHR. `ratio_to_dv_quantity`, and `ratio_to_dosage*` without a duration, still give UCUM, as their
+  combined unit has no single system
+- to FHIR: the unit translator gets the unit's `units_system` instead of always UCUM, so a translator that
+  matches units by system looks a unit from another system up in that system
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently

@@ -44,8 +44,6 @@ public class OpenEhrPopulator {
             "http://terminology.hl7.org/CodeSystem/dataabsentreason"
     );
     private static final String NULL_FLAVOUR_TERMINOLOGY = "openehr";
-    /** The units system openEHR assumes for a DV_QUANTITY that names none. */
-    private static final String UCUM_SYSTEM = "http://unitsofmeasure.org";
 
     /**
      * Prefix of the placeholder systems {@code IdentifierParser} invents on the openEHR → FHIR leg
@@ -470,17 +468,15 @@ public class OpenEhrPopulator {
             addToConstructingFlat(path + "|unit",
                                   translated != null && StringUtils.isNotBlank(translated.getCode())
                                           ? translated.getCode() : unit, flat);
-            // FHIRConnect pairs Quantity.system with units_system. A unit the terminology translated takes the
-            // system of the translation; if the translation names none, no units_system is written, which
-            // openEHR reads as UCUM. The source system is not kept for it, as it does not describe the
-            // translated code. Otherwise a system the translation supplies wins over the given one. UCUM is
-            // not written: openEHR assumes it when units_system is absent, and to FHIR fills it in then. A
-            // system with no unit to qualify is not written either.
+            // FHIRConnect pairs Quantity.system with units_system, UCUM included. A unit the terminology
+            // translated takes the system of the translation; if the translation names none, no units_system is
+            // written, which openEHR reads as UCUM. The source system is not kept for it, as it does not describe
+            // the translated code. Otherwise a system the translation supplies wins over the given one. A system
+            // with no unit to qualify is not written.
             final String translatedSystem = translated != null && StringUtils.isNotBlank(translated.getSystem())
                     ? translated.getSystem() : null;
             final String unitsSystem = translatedSystem != null || codeTranslated ? translatedSystem : system;
-            if (StringUtils.isNotBlank(unit) && StringUtils.isNotBlank(unitsSystem)
-                    && !UCUM_SYSTEM.equals(unitsSystem)) {
+            if (StringUtils.isNotBlank(unit) && StringUtils.isNotBlank(unitsSystem)) {
                 addToConstructingFlat(path + "|units_system", unitsSystem, flat);
             }
             return true;

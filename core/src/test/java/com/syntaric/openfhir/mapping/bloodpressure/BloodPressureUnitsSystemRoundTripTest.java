@@ -30,6 +30,7 @@ public class BloodPressureUnitsSystemRoundTripTest extends GenericTest {
     private static final String OPT = "Blood Pressure.opt";
 
     private static final String SNOMED = "http://snomed.info/sct";
+    private static final String UCUM = "http://unitsofmeasure.org";
     // SNOMED CT's concept for "millimeter of mercury", a unit code outside UCUM
     private static final String MM_HG_SNOMED = "259018001";
     private static final String SYSTOLIC_FLAT = "blood_pressure/blood_pressure/any_event:0/systolic";
@@ -63,6 +64,25 @@ public class BloodPressureUnitsSystemRoundTripTest extends GenericTest {
         Assert.assertEquals(SNOMED, value.getSystem());
     }
 
+    /**
+     * A UCUM system is copied like any other, so a composition that names UCUM keeps it through
+     * openEHR → FHIR → openEHR.
+     */
+    @Test
+    public void ucumSystemSurvivesOpenEhrToFhirToOpenEhr() {
+        final Composition composition = toOpenEhr.fhirToCompositionRm(context, systolicBundle("mm[Hg]", UCUM),
+                                                                      webTemplate);
+        Assert.assertEquals(UCUM, ((DvQuantity) composition.itemsAtPath(SYSTOLIC_RM).get(0)).getUnitsSystem());
+
+        final Bundle fhir = (Bundle) toFhir.compositionsToFhir(context, List.of(composition), webTemplate);
+        Assert.assertEquals(UCUM, systolicValue(fhir).getSystem());
+
+        final Composition back = toOpenEhr.fhirToCompositionRm(context, fhir, webTemplate);
+        final DvQuantity systolic = (DvQuantity) back.itemsAtPath(SYSTOLIC_RM).get(0);
+        Assert.assertEquals("mm[Hg]", systolic.getUnits());
+        Assert.assertEquals(UCUM, systolic.getUnitsSystem());
+    }
+
     private static Quantity systolicValue(final Bundle bundle) {
         return bundle.getEntry().stream()
                 .filter(e -> e.getResource() instanceof Observation)
@@ -74,12 +94,16 @@ public class BloodPressureUnitsSystemRoundTripTest extends GenericTest {
     }
 
     private static Bundle systolicBundle() {
+        return systolicBundle(MM_HG_SNOMED, SNOMED);
+    }
+
+    private static Bundle systolicBundle(final String unitCode, final String unitSystem) {
         final Observation observation = new Observation();
         observation.setCode(new CodeableConcept().setText("blood pressure"));
         observation.setSubject(new Reference("Patient/123"));
         final Observation.ObservationComponentComponent systolic = observation.addComponent();
         systolic.setCode(new CodeableConcept().addCoding(new Coding("http://loinc.org", "8480-6", null)));
-        systolic.setValue(new Quantity().setValue(120).setUnit("mmHg").setCode(MM_HG_SNOMED).setSystem(SNOMED));
+        systolic.setValue(new Quantity().setValue(120).setUnit("mmHg").setCode(unitCode).setSystem(unitSystem));
         return new Bundle().addEntry(new Bundle.BundleEntryComponent().setResource(observation));
     }
 }

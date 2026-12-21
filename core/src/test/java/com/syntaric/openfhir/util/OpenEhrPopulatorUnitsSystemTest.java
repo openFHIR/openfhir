@@ -90,13 +90,13 @@ public class OpenEhrPopulatorUnitsSystemTest {
         Assert.assertFalse(flat.toString(), flat.has(PATH + "|units_system"));
     }
 
-    /** A translation into UCUM leaves units_system to the RM default, like a UCUM source does. */
+    /** A translation into UCUM names UCUM, like any other system. */
     @Test
-    public void translationIntoUcumWritesNoUnitsSystem() {
+    public void translationIntoUcumWritesTheUcumSystem() {
         final JsonObject flat = translatedQuantityFor(new Coding(UCUM, "mm[Hg]", null));
 
         Assert.assertEquals("mm[Hg]", flat.get(PATH + "|unit").getAsString());
-        Assert.assertFalse(flat.toString(), flat.has(PATH + "|units_system"));
+        Assert.assertEquals(UCUM, flat.get(PATH + "|units_system").getAsString());
     }
 
     @Test
@@ -132,18 +132,18 @@ public class OpenEhrPopulatorUnitsSystemTest {
     }
 
     /**
-     * UCUM is what openEHR assumes when units_system is absent, and what the way back to FHIR fills in,
-     * so writing it would add nothing but a key an openEHR → FHIR → openEHR round trip did not start with.
+     * The spec pairs system with units_system with no exception for UCUM, so a UCUM system is copied like any
+     * other, though openEHR would also assume UCUM without it.
      */
     @Test
-    public void ucumSystemIsLeftToTheRmDefault() {
+    public void ucumSystemIsCopiedToo() {
         final org.hl7.fhir.r4.model.Quantity q = new org.hl7.fhir.r4.model.Quantity();
         q.setValue(new BigDecimal("120")).setCode("mm[Hg]").setSystem(UCUM);
 
         final JsonObject flat = quantityFor(q);
 
         Assert.assertEquals("mm[Hg]", flat.get(PATH + "|unit").getAsString());
-        Assert.assertFalse(flat.toString(), flat.has(PATH + "|units_system"));
+        Assert.assertEquals(UCUM, flat.get(PATH + "|units_system").getAsString());
     }
 
     /** A system with no unit code or text has nothing to qualify. */
