@@ -1,8 +1,10 @@
 package com.syntaric.openfhir.mapping.tofhir;
 
 import com.nedap.archie.rm.composition.Composition;
+import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.hl7.fhir.instance.model.api.IAnyResource;
+import org.hl7.fhir.instance.model.api.IBase;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 
 import java.nio.charset.StandardCharsets;
@@ -29,6 +31,8 @@ public final class ResourceIds {
     static final String SCHEME = "openfhir-resource-id/v1";
 
     private static final String SEED_USER_DATA = ResourceIds.class.getName() + ".seed";
+
+    private static final String ORIGIN_USER_DATA = ResourceIds.class.getName() + ".origin";
 
     /** Separates object id, creating system id and version tree id in an {@code OBJECT_VERSION_ID}. */
     private static final String VERSION_SEPARATOR = "::";
@@ -119,5 +123,28 @@ public final class ResourceIds {
     /** A seed for a resource of a Composition without uid: its ids stay random, as before. */
     static String randomSeed() {
         return UUID.randomUUID().toString();
+    }
+
+    /**
+     * The origin of a resource a mapping creates behind a {@code resolve()} (a {@code $reference} mapping's
+     * resource, a Bundle mapper's entry, or one an inline {@code resolve()} builds): the model mapper, the mapping,
+     * and its FHIR and openEHR paths. Ids are counted per origin, so that a
+     * mapping that creates more or fewer resources in a new version moves no id of another mapping's resources.
+     */
+    static String originOf(final MappingHelper helper) {
+        return nameBased("origin", helper.getModelMetadataName(), helper.getMappingName(), helper.getFullFhirPath(),
+                         helper.getFullOpenEhrFlatPath());
+    }
+
+    /** Remembers the origin on the element (HAPI user data, never serialised); the first mapping to reach it wins. */
+    static void markOrigin(final IBase element, final String origin) {
+        if (element != null && element.getUserData(ORIGIN_USER_DATA) == null) {
+            element.setUserData(ORIGIN_USER_DATA, origin);
+        }
+    }
+
+    /** The origin remembered on the resource, or "" when no mapping created it behind a {@code resolve()}. */
+    static String originMarkedOn(final IBase resource) {
+        return resource != null && resource.getUserData(ORIGIN_USER_DATA) instanceof String origin ? origin : "";
     }
 }

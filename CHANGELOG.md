@@ -53,19 +53,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `prepareJoinedModels(Context)` is removed (use `loadJoinedModels(FhirConnectContext)`). Call
   `initMappingCache(FhirConnectContext, MappingIssueCollector)` instead; it rejects a `null` collector. A subclass
   that overrides or calls the one-argument method still compiles
-- to FHIR: resource ids are deterministic (FHIRConnect ID-Management). The same Composition, exported again with
-  the same mappings and template, gives every resource the engine creates the same `id` and `fullUrl`
+- to FHIR: resource ids are deterministic (FHIRConnect ID-Management). Exporting the same Composition again with
+  the same mappings and template gives every resource the engine creates the same `id` and `fullUrl`
   (`urn:uuid:<id>`); top-level resources and resources moved out of a reference into their own entry now get an
-  `id`. Ids derive from the `uid` without its version (`object_id::creating_system_id`, so a new version of a
-  Composition keeps its ids), the model mapper names, the occurrence's flat path, and a resource's position among
-  its Bundle's entries or among the resources moved out of its parent's references. So renaming a mapper, a
-  template with other node ids, or reordered entries or references can move ids. Positions count too: when a new
-  version adds or removes a repeated element (an event, say), the elements after it take over the ids of their
-  neighbours, so an update by id can land on another element's resource. An `id` set by a mapping is kept
-  on top-level resources and Bundle entries, but not, as before, on a resource behind a reference. A Composition
-  repeated in one request, or two versions of it, get their own ids.
-  Without a `uid`, or for content-item input, ids stay random. `Bundle.identifier`, `Bundle.timestamp`,
-  `Provenance` and `OperationOutcome` still change on every call
+  `id`. Ids derive from the `uid` without its version, so a new version of a Composition keeps them. Changing a
+  mapper, a mapping or the template can move ids. They also follow positions among repeats: when a new version adds
+  or removes a repeated element (an event, say), the later resources of the same mapping take over their
+  neighbours' ids, so an update by id can land on another element's resource. An `id` set by a mapping is kept on
+  top-level resources and Bundle entries, but not, as before, on a resource behind a reference. A Composition given
+  twice in one request, as one version or two, gets other ids the second time. Without a `uid`, or for content-item
+  input, top-level resources get no `id`, as before, and the others a random one. `Bundle.identifier`,
+  `Bundle.timestamp`, `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently

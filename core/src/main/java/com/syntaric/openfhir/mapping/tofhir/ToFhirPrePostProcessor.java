@@ -19,6 +19,7 @@ import org.hl7.fhir.r4.model.*;
 import org.springframework.beans.factory.annotation.Value;
 
 import java.util.Date;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -207,7 +208,8 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
             final List<IBaseReference> allReferences = fhirTerser.getAllPopulatedChildElementsOfType(
                     resource, IBaseReference.class);
             bundleBuilder.addCollectionEntry(resource);
-            int hoisted = 0;
+            // resources moved out of this parent so far, counted per mapping that made the reference
+            final Map<String, Integer> hoisted = new HashMap<>();
             for (final IBaseReference reference : allReferences) {
                 final IBaseResource containedResource = reference.getResource();
                 if (containedResource == null || containedResource.isEmpty()) {
@@ -223,7 +225,9 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
                         target = String.format("%s/%s", containedResource.fhirType(),
                                 containedResource.getIdElement().getIdPart());
                     } else {
-                        final String id = hoistedResourceId(resource, hoisted++);
+                        final String origin = ResourceIds.originMarkedOn(containedResource);
+                        final String id = hoistedResourceId(resource, origin,
+                                                            hoisted.merge(origin, 1, Integer::sum) - 1);
                         target = "urn:uuid:" + id;
                         containedResource.setId("#" + id);
                     }
@@ -239,17 +243,18 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
     }
 
     /**
-     * The id of the n-th resource hoisted out of the given parent: derived from the seed the mapping engine
-     * remembered on the parent (see {@link ResourceIds}), not from the parent's id, which a mapping may have set
-     * to a value other parents share. The same Composition gives the same ids on every export; a parent the
-     * engine did not create gives a random one.
+     * The id of the n-th resource that one mapping's references move out of the given parent: derived from the
+     * seed the mapping engine remembered on the parent (see {@link ResourceIds}), not from the parent's id, which a
+     * mapping may have set to a value other parents share, and from the mapping that made the reference, so that a
+     * reference another mapping no longer makes moves no id. The same Composition gives the same ids on every
+     * export; a parent the engine did not create gives a random one.
      */
-    private static String hoistedResourceId(final IBaseResource parent, final int ordinal) {
+    private static String hoistedResourceId(final IBaseResource parent, final String origin, final int ordinal) {
         final String parentSeed = ResourceIds.seedOfResource(parent);
         if (parentSeed == null) {
             return UUID.randomUUID().toString();
         }
-        return ResourceIds.nameBased(parentSeed, "hoisted", String.valueOf(ordinal));
+        return ResourceIds.nameBased(parentSeed, "hoisted", origin, String.valueOf(ordinal));
     }
 
     private IBaseBundle copyBundleMetadata(final IBaseBundle source, final IBaseBundle target,

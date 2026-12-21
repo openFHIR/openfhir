@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -110,9 +111,10 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
      * {@link ResourceIds#seedOf(com.nedap.archie.rm.composition.Composition)} and
      * {@link ResourceIds#seedOfRepeat(String, int)}) each top-level resource gets a deterministic internal
      * {@code #<uuid>} id, derived from the seed, the flat path of the occurrence it was built from and the names of
-     * the model mappers that build it, and each entry of a Bundle-rooted mapping one derived from the Bundle's and
-     * its position. The post-processor turns those into the entry's id and {@code fullUrl}, and derives the ids of
-     * the resources it moves out of references from the seed remembered on their parent. A mapping that sets
+     * the model mappers that build it, and each entry of a Bundle-rooted mapping one derived from the Bundle's, the
+     * mapping that made the entry and the entry's position among that mapping's entries. The post-processor turns
+     * those into the entry's id and {@code fullUrl}, and derives the ids of the resources it moves out of
+     * references from the seed remembered on their parent and the mapping that made them. A mapping that sets
      * {@code id} itself still wins. Without an {@code idSeed} the resources keep the ids they had before: none on
      * a top-level resource, a random one on a Bundle entry.
      */
@@ -179,17 +181,20 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
 
     /**
      * A Bundle mapper's entries are instantiated behind {@code resolve()} and carry a random internal
-     * {@code #<uuid>} id. Each entry gets a seed derived from the Bundle's and its position; when the ids are
-     * deterministic, that seed also replaces the random id. An id a mapping set is left alone. The Bundle itself
-     * gets no id: it may become the output Bundle.
+     * {@code #<uuid>} id. Each entry gets a seed derived from the Bundle's, the mapping that made the entry and the
+     * entry's position among that mapping's entries; when the ids are deterministic, that seed also replaces the
+     * random id. An id a mapping set is left alone. The Bundle itself gets no id: it may become the output Bundle.
      */
     private void seedBundleEntries(final IBaseBundle bundle, final String bundleSeed, final boolean deterministic,
                                    final Spec.Version fhirVersion) {
         final List<IBaseResource> resources = BundleUtil.toListOfResources(
                 fhirContextRegistry.getContext(fhirVersion), bundle);
-        for (int i = 0; i < resources.size(); i++) {
-            final IBaseResource resource = resources.get(i);
-            final String entrySeed = ResourceIds.nameBased(bundleSeed, "entry", String.valueOf(i));
+        // entries counted per mapping that made them, so one mapping making fewer entries moves no other's ids
+        final Map<String, Integer> ordinals = new HashMap<>();
+        for (final IBaseResource resource : resources) {
+            final String origin = ResourceIds.originMarkedOn(resource);
+            final int ordinal = ordinals.merge(origin, 1, Integer::sum) - 1;
+            final String entrySeed = ResourceIds.nameBased(bundleSeed, "entry", origin, String.valueOf(ordinal));
             ResourceIds.setSeed(resource, entrySeed);
             final String id = resource.getIdElement() == null ? null : resource.getIdElement().getValue();
             if (deterministic && id != null && id.startsWith("#")) {
