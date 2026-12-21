@@ -197,18 +197,22 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
             final List<IBaseReference> allReferences = fhirTerser.getAllPopulatedChildElementsOfType(
                     resource, IBaseReference.class);
             bundleBuilder.addCollectionEntry(resource);
+            int hoisted = 0;
             for (final IBaseReference reference : allReferences) {
                 final IBaseResource containedResource = reference.getResource();
                 if (containedResource == null || containedResource.isEmpty()) {
                     continue;
                 }
 
+                // In postProcess, stripEmptyContained has renumbered every contained resource to #n first, so an
+                // id a mapping set never gets here. This branch is reached by a caller that hoists without
+                // stripping, and by one resource behind two references, already hoisted by the first.
                 if (!containedResource.getIdElement().isEmpty()
                         && !containedResource.getIdElement().getValue().startsWith("#")) {
                     reference.setReference(String.format("%s/%s", containedResource.fhirType(),
                             containedResource.getIdElement().getIdPart()));
                 } else {
-                    final String generatedResId = "urn:uuid:" + UUID.randomUUID();
+                    final String generatedResId = "urn:uuid:" + hoistedResourceId(resource, hoisted++);
                     reference.setReference(generatedResId);
                     containedResource.setId(generatedResId);
                 }
@@ -218,6 +222,20 @@ public class ToFhirPrePostProcessor implements ToFhirPrePostProcessorInterface {
         });
 
         return copyBundleMetadata(bundle, bundleBuilder.getBundle(), fhirVersion);
+    }
+
+    /**
+     * The id of the n-th resource hoisted out of the given parent: derived from the seed the mapping engine
+     * remembered on the parent (see {@link ResourceIds}), not from the parent's id, which a mapping may have set
+     * to a value other parents share. The same Composition gives the same ids on every export; a parent the
+     * engine did not create gives a random one.
+     */
+    private static String hoistedResourceId(final IBaseResource parent, final int ordinal) {
+        final String parentSeed = ResourceIds.seedOfResource(parent);
+        if (parentSeed == null) {
+            return UUID.randomUUID().toString();
+        }
+        return ResourceIds.nameBased(parentSeed, "hoisted", String.valueOf(ordinal));
     }
 
     private IBaseBundle copyBundleMetadata(final IBaseBundle source, final IBaseBundle target,

@@ -53,6 +53,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `prepareJoinedModels(Context)` is removed (use `loadJoinedModels(FhirConnectContext)`). Call
   `initMappingCache(FhirConnectContext, MappingIssueCollector)` instead; it rejects a `null` collector. A subclass
   that overrides or calls the one-argument method still compiles
+- to FHIR: resource ids are deterministic (FHIRConnect ID-Management). The same Composition, exported again with
+  the same mappings and template, gives every resource the engine creates the same `id` and `fullUrl`
+  (`urn:uuid:<id>`); top-level resources now get both. Ids derive from the full versioned `uid` (a new version
+  gets new ids), the model mapper names, the occurrence's flat path, and a resource's position among its Bundle's
+  entries or among the resources moved out of its parent's references. So renaming a mapper, a template with
+  other node ids, or reordered entries or references can move ids. An `id` set by a mapping is kept on top-level
+  resources and Bundle entries, but not, as before, on a resource behind a reference. A repeated Composition in
+  one request gets its own ids.
+  Without a `uid`, or for content-item input, ids stay random. `Bundle.identifier`, `Bundle.timestamp`,
+  `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently
