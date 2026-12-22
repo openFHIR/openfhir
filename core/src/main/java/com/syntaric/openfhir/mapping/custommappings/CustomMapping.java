@@ -3,12 +3,14 @@ package com.syntaric.openfhir.mapping.custommappings;
 import com.google.gson.JsonObject;
 import com.syntaric.openfhir.mapping.helpers.DataWithIndex;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
+import com.syntaric.openfhir.operations.MappingIssueCollector;
 import com.syntaric.openfhir.util.OpenEhrPopulator;
 import com.syntaric.openfhir.util.OpenFhirMapperUtils;
 import com.syntaric.openfhir.util.OpenFhirStringUtils;
 import java.util.List;
 import java.util.Set;
 
+import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
 import org.hl7.fhir.instance.model.api.IBase;
 import org.hl7.fhir.r4.model.Base;
 
@@ -67,7 +69,11 @@ public abstract class CustomMapping {
     }
 
     /**
-     * Apply a custom mapping from FHIR to openEHR.
+     * Apply a custom mapping from FHIR to openEHR, without the template of the request. The engine calls
+     * {@link #applyFhirToOpenEhrMapping(MappingHelper, IBase, List, JsonObject, OpenEhrPopulator,
+     * OpenFhirMapperUtils, OpenFhirStringUtils, MappingIssueCollector, WebTemplate)}, which by default calls this one.
+     * An override of this method that delegates to that one must also override that one, otherwise the two call
+     * each other forever.
      *
      * @return true if the mapping was applied.
      */
@@ -82,7 +88,35 @@ public abstract class CustomMapping {
     }
 
     /**
-     * Apply a custom mapping from openEHR to FHIR.
+     * Apply a custom mapping from FHIR to openEHR, reporting what it skipped (e.g. a value the template does not
+     * allow) as warnings into {@code issueCollector}. The engine calls this one; by default it delegates to
+     * {@link #applyFhirToOpenEhrMapping(MappingHelper, IBase, List, JsonObject, OpenEhrPopulator,
+     * OpenFhirMapperUtils, OpenFhirStringUtils)}, so a custom mapping overrides whichever it needs.
+     *
+     * @param webTemplate the template of the current request, to read its constraints from; null when not known,
+     *                    and then nothing is checked against it (e.g. the dosage mapping codes accept a rate in any
+     *                    unit)
+     * @return true if the mapping was applied.
+     */
+    public boolean applyFhirToOpenEhrMapping(final MappingHelper mappingHelper,
+                                             final IBase fhirValue,
+                                             final List<String> possibleRmTypes,
+                                             final JsonObject flat,
+                                             final OpenEhrPopulator populator,
+                                             final OpenFhirMapperUtils mapperUtils,
+                                             final OpenFhirStringUtils stringUtils,
+                                             final MappingIssueCollector issueCollector,
+                                             final WebTemplate webTemplate) {
+        return applyFhirToOpenEhrMapping(mappingHelper, fhirValue, possibleRmTypes, flat, populator, mapperUtils,
+                stringUtils);
+    }
+
+    /**
+     * Apply a custom mapping from openEHR to FHIR, without the template of the request. The engine calls
+     * {@link #applyOpenEhrToFhirMapping(MappingHelper, List, JsonObject, Integer, String, String, String,
+     * OpenFhirStringUtils, OpenFhirMapperUtils, MappingIssueCollector, WebTemplate)}, which by default calls this one.
+     * An override of this method that delegates to that one must also override that one, otherwise the two call
+     * each other forever.
      *
      * @return a DataWithIndex result, or null if not applicable.
      */
@@ -96,6 +130,29 @@ public abstract class CustomMapping {
                                                    final OpenFhirStringUtils stringUtils,
                                                    final OpenFhirMapperUtils mapperUtils) {
         return null;
+    }
+
+    /**
+     * Apply a custom mapping from openEHR to FHIR. The engine calls this one; by default it delegates to
+     * {@link #applyOpenEhrToFhirMapping(MappingHelper, List, JsonObject, Integer, String, String, String,
+     * OpenFhirStringUtils, OpenFhirMapperUtils)}, so a custom mapping overrides whichever it needs.
+     *
+     * @param webTemplate the template of the current request, to find elements in; null when not known
+     * @return a DataWithIndex result, or null if not applicable.
+     */
+    public DataWithIndex applyOpenEhrToFhirMapping(final MappingHelper mappingHelper,
+                                                   final List<String> joinedValues,
+                                                   final JsonObject valueHolder,
+                                                   final Integer lastIndex,
+                                                   final String path,
+                                                   final String resourceType,
+                                                   final String fhirPath,
+                                                   final OpenFhirStringUtils stringUtils,
+                                                   final OpenFhirMapperUtils mapperUtils,
+                                                   final MappingIssueCollector issueCollector,
+                                                   final WebTemplate webTemplate) {
+        return applyOpenEhrToFhirMapping(mappingHelper, joinedValues, valueHolder, lastIndex, path, resourceType,
+                fhirPath, stringUtils, mapperUtils);
     }
 
 }

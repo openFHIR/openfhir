@@ -74,11 +74,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     `not empty` and `one of` do not
   - a `targetRoot` the template doesn't have skips the mapping the condition guards (for a preprocessor condition,
     every mapping of the model mapper), with a warning like the one above
+- `Quantity.system` maps to `DV_QUANTITY.units_system` and back, as the FHIRConnect spec pairs them, UCUM
+  included, also for Range bounds and the `dosageQuantityToRange` and `ratio_to_dosage*` mappings. Before, it was
+  dropped, so a unit from another system (EDQM, SNOMED CT) came back from openEHR labelled as UCUM. A unit the
+  terminology translates takes the translation's system. To FHIR, UCUM is still filled in when `units_system` is
+  absent, now also for Range bounds, so a Quantity sent with no system gains `units_system` UCUM on its next trip
+  to openEHR. `ratio_to_dv_quantity`, and `ratio_to_dosage*` without a duration, still give UCUM, as their
+  combined unit has no single system
+- to FHIR: the unit translator gets the unit's `units_system` instead of always UCUM, so a translator that
+  matches units by system looks a unit from another system up in that system
+- to openEHR: the `ratio_to_dosage` and `ratio_to_dosage_action` mapping codes (R4 only) write the administration
+  rate in a unit the template allows (any unit when it does not constrain them), instead of only `l/h`, `ml/h`,
+  `ml/s` or `ml/min`. A rate in another unit is converted by UCUM (`mL/min` to `ml/h`); the rate's unit is no
+  longer lowercased. A rate that cannot be converted, has no unit, or whose element the template lacks is not
+  written, and is now reported as a warning instead of being dropped silently
+- For code that extends the engine: `ToOpenEhrMappingEngine.mapToOpenEhr` has one signature, which takes the
+  request's `WebTemplate` and a `CodedTextPreferredTerms`. The overloads without them are removed; mapping codes
+  given no template check nothing against it. `DosageCustomMappings` implements only the
+  `applyFhirToOpenEhrMapping` that takes a `MappingIssueCollector` and a `WebTemplate`: called without them, it
+  now writes nothing and returns `false`
+- For code that extends the engine, to FHIR the same way: `ToFhirMappingEngine.mapToFhir` has one signature, which
+  takes the collector, the id seed and the request's `WebTemplate`, and `handleMappingIterations` takes the
+  `WebTemplate` too. The overloads without them are removed. `DosageCustomMappings` implements only the
+  `applyOpenEhrToFhirMapping` that takes a `MappingIssueCollector` and a `WebTemplate`: called without them, it
+  now returns `null`
+- to FHIR: resource ids are deterministic (FHIRConnect ID-Management). Exporting the same Composition again with
+  the same mappings and template gives every resource the engine creates the same `id` and `fullUrl`
+  (`urn:uuid:<id>`); top-level resources and resources moved out of a reference into their own entry now get an
+  `id`. Ids derive from the `uid` without its version, so a new version of a Composition keeps them. Changing a
+  mapper, a mapping or the template can move ids. They also follow positions among repeats: when a new version adds
+  or removes a repeated element (an event, say), the later resources of the same mapping take over their
+  neighbours' ids, so an update by id can land on another element's resource. An `id` set by a mapping is kept on
+  top-level resources and Bundle entries, but not, as before, on a resource behind a reference. A Composition given
+  twice in one request, as one version or two, gets other ids the second time. Without a `uid`, or for content-item
+  input, top-level resources get no `id`, as before, and the others a random one. `Bundle.identifier`,
+  `Bundle.timestamp`, `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
 - A relative openEHR path written with a leading `/` (`/items[...]`, `$reference/items[...]`), or a parent or
   condition `targetRoot` ending in `/`, is joined to its parent with a single `/`. The full path, as used in
   generated AQL and in warnings, no longer contains `//`
+- the `ratio_to_dosage` and `ratio_to_dosage_action` mapping codes used the KDS (German) flat ids
+  `verabreichungsrate`, `verabreichungsdauer` and `dosis` for the administration rate, duration and dose (the dose
+  only to FHIR). In any other template (e.g. one naming them `administration_rate`, `administration_duration`), a
+  FHIR `rateRatio` made the whole composition fail ("Could not consume Parts"). They are now found by their archetype
+  node ids (`at0134`, `at0102`, `at0144`) in the template; a rate or duration whose element (or dosage cluster) the
+  template lacks is not written, with a warning (#190)
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently
   dropped, on every FHIR version. It is now written as a day-precision dateTime (`2020-05-14`), with no time of day
   or offset added
@@ -90,6 +131,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   value as `fullUrl` or no `fullUrl` at all, which the HL7 validator rejects. The `#` is now stripped and `fullUrl`
   is set to `urn:uuid:<id>`, on every FHIR version and every Bundle type, `transaction` and `batch` included. The
   `Provenance.target` that `$tofhir` writes for such an entry follows it to `urn:uuid:<id>`
+- to FHIR: with contained resources moved to their own entries, one resource behind two references (the same
+  Patient as `subject` and `performer`, say) became two entries under one `fullUrl`, and the second reference read
+  `Patient/urn:uuid:…`. It is now one entry, and both references point at it
+- to openEHR: a reference to another entry of the input Bundle is also found by the entry's `fullUrl`, not only by
+  the resource's id
 - the Docker image builds again: its build stage is back on Java 21, after an automated bump to Java 26 broke
   compilation. Dependabot no longer proposes Java version changes for the base images
 - to openEHR: a FHIR Reference with no `reference` mapped to a party or participation, e.g. the actor of an empty

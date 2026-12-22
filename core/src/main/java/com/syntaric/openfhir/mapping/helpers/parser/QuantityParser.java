@@ -132,6 +132,7 @@ public class QuantityParser {
         }
 
         q.setCode(codeValue);
+        q.setSystem(StringUtils.defaultIfBlank(fhirValueReaders.get(valueHolder, path + "|units_system"), null));
 
         if (StringUtils.isBlank(q.getCode()) && StringUtils.isNotBlank(q.getUnit())) {
             q.setCode(q.getUnit());

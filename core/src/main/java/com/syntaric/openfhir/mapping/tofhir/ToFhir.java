@@ -22,6 +22,7 @@ import org.hl7.fhir.r4.model.Bundle;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -96,6 +97,8 @@ public class ToFhir {
 
         final IBaseBundle returningBundle = toFhirMappingEngine.prepareBundle(fhirVersion);
         int compositionIndex = 0;
+        // how often each Composition (any version of it) occurred so far in this request, so a repeat gets its own ids
+        final Map<String, Integer> seedOccurrences = new HashMap<>();
         for (final Composition composition : compositions) {
             final String compositionContext = "template=" + templateId + " composition#" + compositionIndex++;
 
@@ -114,9 +117,14 @@ public class ToFhir {
                     issueCollector);
             metricsLogger.record("compositionsToFhir.constructHelpers", compositionContext, helpersTimer.elapsedMs());
 
+            final String compositionSeed = ResourceIds.seedOf(composition);
+            final String idSeed = compositionSeed == null ? null
+                    : ResourceIds.seedOfRepeat(compositionSeed,
+                                               seedOccurrences.merge(compositionSeed, 1, Integer::sum) - 1);
+
             final MappingTimer mapTimer = MappingTimer.start();
             final IBaseBundle creatingBundle = toFhirMappingEngine.mapToFhir(mappingHelpers, flatJsonObject,
-                    fhirVersion, issueCollector);
+                    fhirVersion, issueCollector, idSeed, webTemplate);
             metricsLogger.record("compositionsToFhir.mapToFhir", compositionContext, mapTimer.elapsedMs());
 
             toFhirMappingEngine.mergeEntries(returningBundle, creatingBundle, fhirVersion);

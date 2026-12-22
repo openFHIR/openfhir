@@ -5,6 +5,8 @@ import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.util.FhirInstanceCreator;
 import com.syntaric.openfhir.util.FhirInstanceCreator.InstantiateAndSetReturn;
 import lombok.extern.slf4j.Slf4j;
+import org.hl7.fhir.instance.model.api.IBase;
+import org.hl7.fhir.instance.model.api.IBaseReference;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -52,8 +54,8 @@ public class ToFhirInstantiator {
                      mappingHelper.getFhir());
             return propagateAndReturn(mappingHelper, null);
         }
-        final Object instantiated = resolveFromBase(fhirBase, remainingPath, forcingClass, resolveResourceType,
-                                                    modelPackage);
+        final Object instantiated = resolveFromBase(mappingHelper, fhirBase, remainingPath, forcingClass,
+                                                    resolveResourceType, modelPackage);
         return propagateAndReturn(mappingHelper, instantiated);
     }
 
@@ -94,15 +96,18 @@ public class ToFhirInstantiator {
      * Resolves the target element from the given base, handling both List and single-object bases.
      * Returns null if instantiation fails.
      */
-    private Object resolveFromBase(final Object fhirBase,
+    private Object resolveFromBase(final MappingHelper mappingHelper,
+                                   final Object fhirBase,
                                    final String remainingPath,
                                    final String forcingClass,
                                    final String resolveResourceType,
                                    final String modelPackage) {
         if (fhirBase instanceof List<?> fhirBaseList) {
-            return resolveFromList(fhirBaseList, remainingPath, forcingClass, resolveResourceType, modelPackage);
+            return resolveFromList(mappingHelper, fhirBaseList, remainingPath, forcingClass, resolveResourceType,
+                                   modelPackage);
         }
-        return resolveFromSingle(fhirBase, remainingPath, forcingClass, resolveResourceType, modelPackage);
+        return resolveFromSingle(mappingHelper, fhirBase, remainingPath, forcingClass, resolveResourceType,
+                                 modelPackage);
     }
 
     /**
@@ -116,20 +121,23 @@ public class ToFhirInstantiator {
      * maiden name from two instances of CLUSTER.structured_name.v1 — each mapping's occurrence index
      * restarts at 0, so using it here would reach back into an earlier mapping's entry and overwrite it.
      */
-    private Object resolveFromList(final List<?> fhirBaseList,
+    private Object resolveFromList(final MappingHelper mappingHelper,
+                                   final List<?> fhirBaseList,
                                    final String remainingPath,
                                    final String forcingClass,
                                    final String resolveResourceType,
                                    final String modelPackage) {
         final Object listEntry = fhirBaseList.get(fhirBaseList.size() - 1);
-        return resolveFromSingle(listEntry, remainingPath, forcingClass, resolveResourceType, modelPackage);
+        return resolveFromSingle(mappingHelper, listEntry, remainingPath, forcingClass, resolveResourceType,
+                                 modelPackage);
     }
 
     /**
      * Resolves the target element from a single (non-List) base object.
      * Returns null and logs an error if instantiation fails.
      */
-    private Object resolveFromSingle(final Object base,
+    private Object resolveFromSingle(final MappingHelper mappingHelper,
+                                     final Object base,
                                      final String remainingPath,
                                      final String forcingClass,
                                      final String resolveResourceType,
@@ -141,7 +149,34 @@ public class ToFhirInstantiator {
                       remainingPath, base.getClass().getSimpleName());
             return null;
         }
+        markResolvedResources(mappingHelper, result);
         return getLastReturn(result).getReturning();
+    }
+
+    /**
+     * Remembers on every resource the path reached through a reference which mapping reached it first: a
+     * {@code $reference} mapping's resource, a Bundle mapper's entry, or one an inline {@code ….resolve()….} path
+     * builds. Resource ids are counted per mapping (see {@link ResourceIds#originOf}).
+     */
+    private static void markResolvedResources(final MappingHelper mappingHelper,
+                                              final InstantiateAndSetReturn chain) {
+        String origin = null;
+        for (InstantiateAndSetReturn step = chain; step != null; step = step.getInner()) {
+            final IBase resource = resolvedResource(step);
+            if (resource != null) {
+                if (origin == null) {
+                    origin = ResourceIds.originOf(mappingHelper);
+                }
+                ResourceIds.markOrigin(resource, origin);
+            }
+        }
+    }
+
+    /** The resource behind the Reference a step of the chain returns (the last one of a list), or null. */
+    private static IBase resolvedResource(final InstantiateAndSetReturn step) {
+        final Object returning = step.getReturning() instanceof List<?> list && !list.isEmpty()
+                ? list.get(list.size() - 1) : step.getReturning();
+        return returning instanceof IBaseReference reference ? reference.getResource() : null;
     }
 
     /**

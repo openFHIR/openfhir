@@ -5,20 +5,35 @@ import static com.syntaric.openfhir.util.OpenFhirStringUtils.RECURRING_SYNTAX_ES
 
 import com.google.gson.JsonObject;
 import com.syntaric.openfhir.fc.FhirConnectConst;
+import com.syntaric.openfhir.mapping.MappingContext;
 import com.syntaric.openfhir.mapping.helpers.DataWithIndex;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.mapping.helpers.parser.FhirValueReaders;
+import com.syntaric.openfhir.operations.MappingIssueCollector;
 import com.syntaric.openfhir.util.OpenEhrPopulator;
 import com.syntaric.openfhir.util.OpenFhirMapperUtils;
 import com.syntaric.openfhir.util.OpenFhirStringUtils;
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
+import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplateInputValue;
+import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplateNode;
+import org.fhir.ucum.Decimal;
+import org.fhir.ucum.UcumEssenceService;
+import org.fhir.ucum.UcumException;
+import org.fhir.ucum.UcumService;
 import org.hl7.fhir.instance.model.api.IBase;
 import org.hl7.fhir.r4.model.Base;
 import org.hl7.fhir.r4.model.Quantity;
@@ -31,6 +46,7 @@ import org.hl7.fhir.r4.model.Timing;
 @Slf4j
 public class DosageCustomMappings extends CustomMapping {
     // TODO operates currently on the Flat paths this makes the mappers only usable for the KDS mappigns, there need to be some resolving to canonicalpaths back and forth implemented
+    // (ratio_to_dosage and ratio_to_dosage_action find their elements by archetype node id when the template is known)
     private static final Set<String> CODES = Set.of(
             "timingToDaily",
             "timingNonDaily",
@@ -41,7 +57,18 @@ public class DosageCustomMappings extends CustomMapping {
             "ratio_to_dosage_action",
             "dosageDurationToAdministrationDuration"
     );
-    private static final Set<String> ALLOWED_RATE_UNITS = Set.of("l/h", "ml/h", "ml/s", "ml/min");
+    // the elements of CLUSTER.dosage.v2 the ratio_to_dosage mapping codes read and write, by archetype node id
+    private static final String RATE_NODE_ID = "at0134";
+    private static final String DURATION_NODE_ID = "at0102";
+    private static final String DOSE_NODE_ID = "at0144";
+    // their flat ids in the KDS templates, used when the template is not known
+    private static final String KDS_RATE_ID = "verabreichungsrate";
+    private static final String KDS_DURATION_ID = "verabreichungsdauer";
+    private static final List<String> KDS_RATE_VALUE_PATHS = List.of("verabreichungsrate/quantity_value", "verabreichungsrate");
+    private static final List<String> KDS_DURATION_VALUE_PATHS = List.of("verabreichungsdauer", "verabreichungsdauer/duration_value");
+    private static final List<String> KDS_DOSE_VALUE_PATHS = List.of("dosis/quantity_value", "dosis");
+    // the web template's id of an element's value when the element allows a single type; the flat path leaves it out
+    private static final String SINGLE_VALUE_ID = "value";
     private static final Pattern ISO_DAY_TIME_DURATION = Pattern.compile(
             "^P(?:(\\d+(?:\\.\\d+)?)D)?(?:T(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?)?$"
     );
@@ -58,7 +85,9 @@ public class DosageCustomMappings extends CustomMapping {
                                              final JsonObject flat,
                                              final OpenEhrPopulator populator,
                                              final OpenFhirMapperUtils mapperUtils,
-                                             final OpenFhirStringUtils stringUtils) {
+                                             final OpenFhirStringUtils stringUtils,
+                                             final MappingIssueCollector issueCollector,
+                                             final WebTemplate webTemplate) {
         final String openEhrPath = mappingHelper.getFullOpenEhrFlatPath();
         if (StringUtils.isBlank(openEhrPath) || fhirValue == null) {
             return false;
@@ -73,8 +102,8 @@ public class DosageCustomMappings extends CustomMapping {
             case "dosageQuantityToRange" -> toOpenEhrDosageQuantityToRange(mappingHelper, openEhrPath, fhirValue, flat, populator);
             case "rangeToText" -> toOpenEhrRangeToText(mappingHelper, openEhrPath, fhirValue, flat, populator);
             case "ratio_to_dv_quantity" -> toOpenEhrRatioToDvQuantity(mappingHelper, openEhrPath, fhirValue, flat, populator);
-            case "ratio_to_dosage" -> toOpenEhrRatioToDosage(mappingHelper, openEhrPath, fhirValue, flat, populator);
-            case "ratio_to_dosage_action" -> toOpenEhrRatioToDosageAction(mappingHelper, openEhrPath, fhirValue, flat, populator);
+            case "ratio_to_dosage" -> toOpenEhrRatioToDosage(mappingHelper, openEhrPath, fhirValue, flat, populator, issueCollector, webTemplate);
+            case "ratio_to_dosage_action" -> toOpenEhrRatioToDosageAction(mappingHelper, openEhrPath, fhirValue, flat, populator, issueCollector, webTemplate);
             case "timingToDaily" -> toOpenEhrTimingDaily(mappingHelper, openEhrPath, fhirValue, flat, populator);
             case "timingNonDaily" -> toOpenEhrTimingNonDaily(mappingHelper, openEhrPath, fhirValue, flat, populator);
             case "dosageDurationToAdministrationDuration" -> toOpenEhrDurationToAdministrationDuration(mappingHelper, openEhrPath, fhirValue, flat, populator);
@@ -91,7 +120,9 @@ public class DosageCustomMappings extends CustomMapping {
                                                    final String resourceType,
                                                    final String fhirPath,
                                                    final OpenFhirStringUtils stringUtils,
-                                                   final OpenFhirMapperUtils mapperUtils) {
+                                                   final OpenFhirMapperUtils mapperUtils,
+                                                   final MappingIssueCollector issueCollector,
+                                                   final WebTemplate webTemplate) {
         if (StringUtils.isBlank(path) || joinedValues == null || joinedValues.isEmpty()) {
             return null;
         }
@@ -100,8 +131,8 @@ public class DosageCustomMappings extends CustomMapping {
             case "dosageQuantityToRange" -> toFhirDose(joinedValues, valueHolder, lastIndex, path, fhirPath, mapperUtils);
             case "rangeToText" -> toFhirRangeFromText(joinedValues, valueHolder, lastIndex, path, mapperUtils);
             case "ratio_to_dv_quantity" -> toFhirRatio(joinedValues, valueHolder, lastIndex, path, mapperUtils);
-            case "ratio_to_dosage" -> toFhirRatioDosage(joinedValues, valueHolder, lastIndex, path, mapperUtils);
-            case "ratio_to_dosage_action" -> toFhirRatioDosageAction(joinedValues, valueHolder, lastIndex, path, mapperUtils);
+            case "ratio_to_dosage" -> toFhirRatioDosage(joinedValues, valueHolder, lastIndex, path, mapperUtils, webTemplate);
+            case "ratio_to_dosage_action" -> toFhirRatioDosageAction(joinedValues, valueHolder, lastIndex, path, mapperUtils, webTemplate);
             case "timingToDaily" -> toFhirTimingDaily(joinedValues, valueHolder, lastIndex, path, mapperUtils);
             case "timingNonDaily" -> toFhirTimingNonDaily(joinedValues, valueHolder, lastIndex, path, mapperUtils);
             case "dosageDurationToAdministrationDuration" -> toFhirTimingRepeat(joinedValues, valueHolder, lastIndex, path, mapperUtils);
@@ -119,6 +150,7 @@ public class DosageCustomMappings extends CustomMapping {
             // If we previously mapped a single quantity, clear it to avoid conflicts.
             flat.remove(openEhrPath + "|magnitude");
             flat.remove(openEhrPath + "|unit");
+            flat.remove(openEhrPath + "|units_system");
             flat.remove(openEhrPath + "|code");
             flat.remove(openEhrPath + "|value");
             String intervalPath = toIntervalOfQuantityPath(openEhrPath);
@@ -203,32 +235,36 @@ public class DosageCustomMappings extends CustomMapping {
                                            final String openEhrPath,
                                            final IBase fhirValue,
                                            final JsonObject flat,
-                                           final OpenEhrPopulator populator) {
+                                           final OpenEhrPopulator populator,
+                                           final MappingIssueCollector issueCollector,
+                                           final WebTemplate webTemplate) {
         return toOpenEhrRatioToDosageInternal(
                 mappingHelper,
                 openEhrPath,
                 fhirValue,
                 flat,
                 populator,
-                "verabreichungsrate/quantity_value",
-                "verabreichungsdauer",
-                false);
+                false,
+                issueCollector,
+                webTemplate);
     }
 
     private boolean toOpenEhrRatioToDosageAction(final MappingHelper mappingHelper,
                                                  final String openEhrPath,
                                                  final IBase fhirValue,
                                                  final JsonObject flat,
-                                                 final OpenEhrPopulator populator) {
+                                                 final OpenEhrPopulator populator,
+                                                 final MappingIssueCollector issueCollector,
+                                                 final WebTemplate webTemplate) {
         return toOpenEhrRatioToDosageInternal(
                 mappingHelper,
                 openEhrPath,
                 fhirValue,
                 flat,
                 populator,
-                "verabreichungsrate/quantity_value",
-                "verabreichungsdauer",
-                true);
+                true,
+                issueCollector,
+                webTemplate);
     }
 
     private boolean toOpenEhrRatioToDosageInternal(final MappingHelper mappingHelper,
@@ -236,9 +272,9 @@ public class DosageCustomMappings extends CustomMapping {
                                                    final IBase fhirValue,
                                                    final JsonObject flat,
                                                    final OpenEhrPopulator populator,
-                                                   final String rateChildPath,
-                                                   final String durationChildPath,
-                                                   final boolean useDurationInputSuffixes) {
+                                                   final boolean useDurationInputSuffixes,
+                                                   final MappingIssueCollector issueCollector,
+                                                   final WebTemplate webTemplate) {
         if (!(fhirValue instanceof Ratio ratio)) {
             return false;
         }
@@ -261,28 +297,57 @@ public class DosageCustomMappings extends CustomMapping {
         rateQuantity.setValue(rate);
         String numeratorUnit = unitOrCodePreferCode(numerator);
         String denominatorUnit = unitOrCodePreferCode(denominator);
-        String combinedUnit = normalizeUcumUnit(buildUnit(numeratorUnit, denominatorUnit));
+        String combinedUnit = buildUnit(numeratorUnit, denominatorUnit);
         boolean isMultipleTypes = mappingHelper.getPossibleRmTypes().size() > 1;
-        if (StringUtils.isNotBlank(combinedUnit) && isAllowedRateUnit(combinedUnit)) {
-            rateQuantity.setUnit(combinedUnit);
-            rateQuantity.setCode(combinedUnit);
-            setUcumSystemIfPresent(rateQuantity);
-            String ratePath = appendFlatChild(openEhrPath, rateChildPath);
-            populator.setOpenEhrValue(mappingHelper, ratePath, rateQuantity, FhirConnectConst.DV_QUANTITY, isMultipleTypes, flat, null, null);
+        DosageElement rateElement = dosageElement(webTemplate, openEhrPath, RATE_NODE_ID, FhirConnectConst.DV_QUANTITY,
+                KDS_RATE_ID, FhirConnectConst.LEAF_TYPE_QUANTITY_VALUE);
+        String rateValue = rateQuantity.getValue().toPlainString();
+        if (StringUtils.isBlank(combinedUnit)) {
+            warnAboutDosage(mappingHelper, issueCollector, String.format(
+                    "dropped the administration rate %s at '%s': it has no unit", rateValue,
+                    rateElement == null ? withoutArchetypePrefix(openEhrPath) : rateElement.valuePath()));
+        } else if (rateElement == null) {
+            // writing to an element the template does not have would make the whole composition fail
+            warnAboutDosage(mappingHelper, issueCollector, String.format(
+                    "dropped the administration rate %s '%s': its element (%s) was not found in the template under "
+                            + "'%s'", rateValue, combinedUnit, RATE_NODE_ID, withoutArchetypePrefix(openEhrPath)));
+        } else {
+            Set<String> templateUnits = rateElement.fromTemplate() ? unitsOf(rateElement.valueNode()) : Set.of();
+            RateInUnit rateInUnit = rateInUnitAllowedBy(templateUnits, rateQuantity.getValue(), combinedUnit);
+            if (rateInUnit == null) {
+                warnAboutDosage(mappingHelper, issueCollector, String.format(
+                        "dropped the administration rate %s '%s' at '%s': the template allows only the units %s "
+                                + "there, and it cannot be converted to any of them", rateValue, combinedUnit,
+                        rateElement.valuePath(), templateUnits));
+            } else {
+                rateQuantity.setValue(rateInUnit.value());
+                rateQuantity.setUnit(rateInUnit.unit());
+                rateQuantity.setCode(rateInUnit.unit());
+                setUcumSystemIfPresent(rateQuantity);
+                populator.setOpenEhrValue(mappingHelper, rateElement.valuePath(), rateQuantity,
+                        FhirConnectConst.DV_QUANTITY, !rateElement.fromTemplate() && isMultipleTypes, flat, null, null);
+            }
         }
 
-        String durationPath = appendFlatChild(openEhrPath, durationChildPath);
-        if (useDurationInputSuffixes) {
-            if (!writeDurationInputs(durationPath, denominator, flat)) {
-                populator.setOpenEhrValue(mappingHelper, durationPath, new StringType(duration), FhirConnectConst.DV_DURATION, isMultipleTypes, flat, null, null);
-            }
-        } else {
-            populator.setOpenEhrValue(mappingHelper, durationPath, new StringType(duration), FhirConnectConst.DV_DURATION, isMultipleTypes, flat, null, null);
+        DosageElement durationElement = dosageElement(webTemplate, openEhrPath, DURATION_NODE_ID,
+                FhirConnectConst.DV_DURATION, KDS_DURATION_ID, FhirConnectConst.LEAF_TYPE_DURATION_VALUE);
+        if (durationElement == null) {
+            // as for the rate: the template has nowhere to put it
+            warnAboutDosage(mappingHelper, issueCollector, String.format(
+                    "dropped the administration duration %s: its element (%s) was not found in the template under "
+                            + "'%s'", duration, DURATION_NODE_ID, withoutArchetypePrefix(openEhrPath)));
+        } else if (!useDurationInputSuffixes || !writeDurationInputs(durationElement, denominator, flat)) {
+            // without a template, the populator adds the value's leaf where the mapping says the element has several types
+            String durationPath = durationElement.fromTemplate() ? durationElement.valuePath() : durationElement.elementPath();
+            populator.setOpenEhrValue(mappingHelper, durationPath, new StringType(duration), FhirConnectConst.DV_DURATION,
+                    !durationElement.fromTemplate() && isMultipleTypes, flat, null, null);
         }
         return true;
     }
 
-    private boolean writeDurationInputs(final String basePath, final Quantity denominator, final JsonObject flat) {
+    private boolean writeDurationInputs(final DosageElement durationElement, final Quantity denominator,
+                                        final JsonObject flat) {
+        final String basePath = durationElement.elementPath();
         if (StringUtils.isBlank(basePath) || denominator == null || denominator.getValue() == null || flat == null) {
             return false;
         }
@@ -317,7 +382,7 @@ public class DosageCustomMappings extends CustomMapping {
         long minutes = remainder / 60L;
         long seconds = remainder % 60L;
 
-        String durationValuePath = basePath + "/duration_value";
+        String durationValuePath = durationElement.valuePath();
         flat.remove(basePath + "|day");
         flat.remove(basePath + "|hour");
         flat.remove(basePath + "|minute");
@@ -345,21 +410,23 @@ public class DosageCustomMappings extends CustomMapping {
         return true;
     }
 
-    private String appendFlatChild(final String basePath, final String child) {
+    private static String appendFlatChild(final String basePath, final String child) {
         if (StringUtils.isBlank(basePath) || StringUtils.isBlank(child)) {
             return basePath;
         }
-        String base = basePath;
-        if (base.startsWith(FhirConnectConst.OPENEHR_ARCHETYPE_FC)) {
-            base = base.substring(FhirConnectConst.OPENEHR_ARCHETYPE_FC.length());
-            if (base.startsWith("/")) {
-                base = base.substring(1);
-            }
-        }
+        String base = withoutArchetypePrefix(basePath);
         if (base.endsWith("/" + child) || base.contains("/" + child + "/") || base.endsWith(child)) {
             return base;
         }
         return base + "/" + child;
+    }
+
+    private static String withoutArchetypePrefix(final String path) {
+        if (path == null || !path.startsWith(FhirConnectConst.OPENEHR_ARCHETYPE_FC)) {
+            return path;
+        }
+        final String base = path.substring(FhirConnectConst.OPENEHR_ARCHETYPE_FC.length());
+        return base.startsWith("/") ? base.substring(1) : base;
     }
 
     private boolean toOpenEhrTimingDaily(final MappingHelper mappingHelper,
@@ -703,16 +770,18 @@ public class DosageCustomMappings extends CustomMapping {
                                                                 final JsonObject valueHolder,
                                                                 final Integer lastIndex,
                                                                 final String path,
-                                                                final OpenFhirMapperUtils mapperUtils) {
-        return toFhirRatioDosageInternal(joinedValues, valueHolder, lastIndex, path, mapperUtils, false);
+                                                                final OpenFhirMapperUtils mapperUtils,
+                                                                final WebTemplate webTemplate) {
+        return toFhirRatioDosageInternal(joinedValues, valueHolder, lastIndex, path, mapperUtils, webTemplate);
     }
 
     private DataWithIndex toFhirRatioDosageAction(final List<String> joinedValues,
                                                                       final JsonObject valueHolder,
                                                                       final Integer lastIndex,
                                                                       final String path,
-                                                                      final OpenFhirMapperUtils mapperUtils) {
-        return toFhirRatioDosageInternal(joinedValues, valueHolder, lastIndex, path, mapperUtils, true);
+                                                                      final OpenFhirMapperUtils mapperUtils,
+                                                                      final WebTemplate webTemplate) {
+        return toFhirRatioDosageInternal(joinedValues, valueHolder, lastIndex, path, mapperUtils, webTemplate);
     }
 
     private DataWithIndex toFhirRatioDosageInternal(final List<String> joinedValues,
@@ -720,17 +789,16 @@ public class DosageCustomMappings extends CustomMapping {
                                                                         final Integer lastIndex,
                                                                         final String path,
                                                                         final OpenFhirMapperUtils mapperUtils,
-                                                                        final boolean actionPaths) {
+                                                                        final WebTemplate webTemplate) {
         FhirValueReaders readers = new FhirValueReaders(mapperUtils);
 
-        Quantity rateQuantity = readRateQuantity(readers, valueHolder, actionPaths);
-        Quantity doseQuantity = readDoseQuantity(readers, valueHolder);
+        Quantity rateQuantity = readRateQuantity(readers, valueHolder, dosageValuePaths(webTemplate, path,
+                RATE_NODE_ID, FhirConnectConst.DV_QUANTITY, KDS_RATE_VALUE_PATHS));
+        Quantity doseQuantity = readDoseQuantity(readers, valueHolder, dosageValuePaths(webTemplate, path,
+                DOSE_NODE_ID, FhirConnectConst.DV_QUANTITY, KDS_DOSE_VALUE_PATHS));
 
-        String durationPath = findAnyInValueHolder(valueHolder,
-                "verabreichungsdauer|value",
-                "verabreichungsdauer/duration_value|value",
-                "verabreichungsdauer/duration_value",
-                "verabreichungsdauer");
+        String durationPath = findAnyInValueHolder(valueHolder, withSuffixes(dosageValuePaths(webTemplate, path,
+                DURATION_NODE_ID, FhirConnectConst.DV_DURATION, KDS_DURATION_VALUE_PATHS), "|value", ""));
         String duration = durationPath != null ? readers.get(valueHolder, durationPath) : null;
         if (StringUtils.isBlank(duration)) {
             // fallback to existing ratio parsing if duration is missing
@@ -758,7 +826,7 @@ public class DosageCustomMappings extends CustomMapping {
         numerator.setValue(numeratorValue);
         numerator.setUnit(numeratorSource.getUnit());
         numerator.setCode(numeratorSource.getCode());
-        numerator.setSystem("http://unitsofmeasure.org");
+        numerator.setSystem(numeratorSource.hasSystem() ? numeratorSource.getSystem() : "http://unitsofmeasure.org");
 
         Quantity denominator = new Quantity();
         String denomUnit = unitToCode(parts.unit);
@@ -774,13 +842,9 @@ public class DosageCustomMappings extends CustomMapping {
 
     private Quantity readRateQuantity(final FhirValueReaders readers,
                                       final JsonObject valueHolder,
-                                      final boolean actionPaths) {
-        String magPath = findAnyInValueHolder(valueHolder,
-                "verabreichungsrate/quantity_value|magnitude",
-                "verabreichungsrate|magnitude");
-        String unitPath = findAnyInValueHolder(valueHolder,
-                "verabreichungsrate/quantity_value|unit",
-                "verabreichungsrate|unit");
+                                      final List<String> rateValuePaths) {
+        String magPath = findAnyInValueHolder(valueHolder, withSuffixes(rateValuePaths, "|magnitude"));
+        String unitPath = findAnyInValueHolder(valueHolder, withSuffixes(rateValuePaths, "|unit"));
         if (magPath != null) {
             Object number = readers.number(readers.get(valueHolder, magPath));
             if (number instanceof Number num) {
@@ -791,6 +855,7 @@ public class DosageCustomMappings extends CustomMapping {
                     quantity.setUnit(unit);
                     quantity.setCode(unit);
                 }
+                setUnitsSystem(quantity, readers, valueHolder, siblingOfMagnitude(magPath, "units_system"));
                 setUcumSystemIfPresent(quantity);
                 return quantity;
             }
@@ -799,13 +864,11 @@ public class DosageCustomMappings extends CustomMapping {
     }
 
     private Quantity readDoseQuantity(final FhirValueReaders readers,
-                                      final JsonObject valueHolder) {
-        String magPath = findInValueHolder(valueHolder, "dosis/quantity_value|magnitude");
-        if (magPath == null) magPath = findInValueHolder(valueHolder, "dosis|magnitude");
-        String unitPath = findInValueHolder(valueHolder, "dosis/quantity_value|unit");
-        if (unitPath == null) unitPath = findInValueHolder(valueHolder, "dosis|unit");
-        String codePath = findInValueHolder(valueHolder, "dosis/quantity_value|code");
-        if (codePath == null) codePath = findInValueHolder(valueHolder, "dosis|code");
+                                      final JsonObject valueHolder,
+                                      final List<String> doseValuePaths) {
+        String magPath = findAnyInValueHolder(valueHolder, withSuffixes(doseValuePaths, "|magnitude"));
+        String unitPath = findAnyInValueHolder(valueHolder, withSuffixes(doseValuePaths, "|unit"));
+        String codePath = findAnyInValueHolder(valueHolder, withSuffixes(doseValuePaths, "|code"));
         if (magPath == null) {
             return null;
         }
@@ -825,6 +888,7 @@ public class DosageCustomMappings extends CustomMapping {
         } else if (StringUtils.isNotBlank(unit)) {
             quantity.setCode(unit);
         }
+        setUnitsSystem(quantity, readers, valueHolder, siblingOfMagnitude(magPath, "units_system"));
         setUcumSystemIfPresent(quantity);
         return quantity;
     }
@@ -1137,10 +1201,36 @@ public class DosageCustomMappings extends CustomMapping {
         }
 
         if (populated) {
+            setUnitsSystem(q, readers, valueHolder, magnitudePath != null
+                    ? siblingOfMagnitude(magnitudePath, "units_system")
+                    : find(joinedValues, prefix + "units_system"));
             setUcumSystemIfPresent(q);
             return q;
         }
         return null;
+    }
+
+    /**
+     * A DV_QUANTITY's units_system is the Quantity's system; without one, {@link #setUcumSystemIfPresent}
+     * supplies the UCUM openEHR assumes.
+     */
+    private void setUnitsSystem(final Quantity quantity, final FhirValueReaders readers,
+                                final JsonObject valueHolder, final String unitsSystemPath) {
+        if (quantity == null || unitsSystemPath == null) {
+            return;
+        }
+        final String unitsSystem = readers.get(valueHolder, unitsSystemPath);
+        if (StringUtils.isNotBlank(unitsSystem)) {
+            quantity.setSystem(unitsSystem);
+        }
+    }
+
+    /**
+     * The key of another attribute of the DV_QUANTITY a {@code |magnitude} key belongs to. An optional attribute is
+     * read from there rather than searched for by suffix, which could find it on another occurrence.
+     */
+    private static String siblingOfMagnitude(final String magnitudePath, final String attribute) {
+        return magnitudePath.substring(0, magnitudePath.length() - "magnitude".length()) + attribute;
     }
 
     private void setUcumSystemIfPresent(Quantity quantity) {
@@ -1331,11 +1421,247 @@ public class DosageCustomMappings extends CustomMapping {
         return null;
     }
 
-    private boolean isAllowedRateUnit(final String unit) {
-        if (StringUtils.isBlank(unit)) {
-            return false;
+    private void warnAboutDosage(final MappingHelper mappingHelper,
+                               final MappingIssueCollector issueCollector,
+                               final String what) {
+        String warning = String.format("Mapping code '%s' %s (%s).", mappingHelper.getProgrammedMapping(), what,
+                MappingContext.of(mappingHelper, FhirConnectConst.UNIDIRECTIONAL_TOOPENEHR).describe());
+        log.warn(warning);
+        issueCollector.addWarning(warning);
+    }
+
+    /**
+     * One element of a dosage cluster, where a ratio mapping code writes or reads it.
+     *
+     * @param elementPath the element's flat path ({@code …/dosierung/verabreichungsdauer})
+     * @param valuePath   the flat path of its value of the RM type the code uses: the element's own path when the
+     *                    element allows a single type, else with the type's leaf ({@code …/duration_value})
+     * @param valueNode   that value's template node; null when the element was not looked up in a template
+     */
+    private record DosageElement(String elementPath, String valuePath, WebTemplateNode valueNode) {
+        boolean fromTemplate() {
+            return valueNode != null;
         }
-        return ALLOWED_RATE_UNITS.contains(normalizeUcumUnit(unit));
+    }
+
+    /**
+     * The element {@code nodeId} (e.g. at0134, the administration rate) of the dosage cluster at {@code clusterPath},
+     * with its value of {@code rmType}, as the template names it: {@code verabreichungsrate} in a German template,
+     * {@code administration_rate} in an English one. Null when the template has no such element there.
+     *
+     * <p>Without a template, the element is the one with the KDS flat id {@code kdsId}, and its value the leaf
+     * {@code kdsLeaf}, as before the elements were looked up. With a template that has no such cluster, null: the KDS
+     * ids would be a guess the template cannot confirm.
+     */
+    private static DosageElement dosageElement(final WebTemplate webTemplate,
+                                               final String clusterPath,
+                                               final String nodeId,
+                                               final String rmType,
+                                               final String kdsId,
+                                               final String kdsLeaf) {
+        final String cluster = withoutArchetypePrefix(clusterPath);
+        if (webTemplate == null) {
+            return kdsId == null ? null : new DosageElement(appendFlatChild(clusterPath, kdsId),
+                    appendFlatChild(clusterPath, kdsId + "/" + kdsLeaf), null);
+        }
+        final WebTemplateNode clusterNode = nodeAtFlatPath(webTemplate, cluster);
+        if (clusterNode == null) {
+            return null;
+        }
+        final WebTemplateNode value = elementWithNodeId(clusterNode, nodeId)
+                .flatMap(element -> element.getChildren().stream()
+                        .filter(child -> rmType.equals(child.getRmType()))
+                        .findFirst())
+                .orElse(null);
+        if (value == null) {
+            return null;
+        }
+        final WebTemplateNode element = elementWithNodeId(clusterNode, nodeId).orElseThrow();
+        final String elementPath = cluster + "/" + element.getId();
+        final String valuePath = SINGLE_VALUE_ID.equals(value.getId()) ? elementPath : elementPath + "/" + value.getId();
+        return new DosageElement(elementPath, valuePath, value);
+    }
+
+    /**
+     * The flat paths, relative to the dosage cluster at {@code clusterPath}, at which to look for the value of the
+     * element {@code nodeId}: the one the template names (empty when it has no such element), or the KDS ones when
+     * the template is not known.
+     */
+    private static List<String> dosageValuePaths(final WebTemplate webTemplate,
+                                                 final String clusterPath,
+                                                 final String nodeId,
+                                                 final String rmType,
+                                                 final List<String> kdsValuePaths) {
+        final String cluster = withoutArchetypePrefix(clusterPath);
+        if (webTemplate == null) {
+            return kdsValuePaths;
+        }
+        final DosageElement element = dosageElement(webTemplate, cluster, nodeId, rmType, null, null);
+        // relative paths keep their leading "/", so "/dose" does not match ".../maximum_dose"
+        return element == null ? List.of() : List.of(element.valuePath().substring(cluster.length()));
+    }
+
+    /**
+     * The ELEMENT child of {@code parent} with archetype node id {@code nodeId}, looking through the structural
+     * nodes the flat format leaves out.
+     */
+    private static Optional<WebTemplateNode> elementWithNodeId(final WebTemplateNode parent, final String nodeId) {
+        final Optional<WebTemplateNode> element = parent.getChildren().stream()
+                .filter(child -> "ELEMENT".equals(child.getRmType()) && nodeId.equals(child.getNodeId()))
+                .findFirst();
+        if (element.isPresent()) {
+            return element;
+        }
+        return parent.getChildren().stream()
+                .filter(c -> !c.isMulti() && FhirConnectConst.OPENEHR_INVALID_PATH_RM_TYPES.contains(c.getRmType()))
+                .map(structural -> elementWithNodeId(structural, nodeId))
+                .flatMap(Optional::stream)
+                .findFirst();
+    }
+
+    /**
+     * Every path followed by every suffix, suffix by suffix: {@code [a, b]} with {@code |value} and {@code ""} gives
+     * {@code a|value, b|value, a, b}.
+     */
+    private static String[] withSuffixes(final List<String> paths, final String... suffixes) {
+        final List<String> result = new ArrayList<>();
+        for (final String suffix : suffixes) {
+            for (final String path : paths) {
+                result.add(path + suffix);
+            }
+        }
+        return result.toArray(String[]::new);
+    }
+
+    /**
+     * The template node a flat path ({@code template_id/entry:0/cluster/element/quantity_value}) addresses, or null
+     * when the template has none there. Indexes ({@code :0}, {@code [n]}) are ignored, and so are the structural
+     * nodes the flat format leaves out (an ITEM_TREE, a HISTORY ...).
+     */
+    private static WebTemplateNode nodeAtFlatPath(final WebTemplate webTemplate, final String flatPath) {
+        if (webTemplate.getTree() == null || StringUtils.isBlank(flatPath)) {
+            return null;
+        }
+        final String[] segments = flatPath.split("\\|", 2)[0].split("/");
+        WebTemplateNode current = webTemplate.getTree();
+        if (!current.getId().equals(flatId(segments[0]))) {
+            return null;
+        }
+        for (int i = 1; i < segments.length && current != null; i++) {
+            final String id = flatId(segments[i]);
+            final WebTemplateNode parent = current;
+            current = childInFlatPath(parent, id)
+                    .or(() -> id.startsWith("_") ? childInFlatPath(parent, id.substring(1)) : Optional.empty())
+                    .orElse(null);
+        }
+        return current;
+    }
+
+    private static Optional<WebTemplateNode> childInFlatPath(final WebTemplateNode parent, final String id) {
+        final Optional<WebTemplateNode> child = parent.findChildById(id);
+        if (child.isPresent()) {
+            return child;
+        }
+        return parent.getChildren().stream()
+                .filter(c -> !c.isMulti() && FhirConnectConst.OPENEHR_INVALID_PATH_RM_TYPES.contains(c.getRmType()))
+                .map(structural -> childInFlatPath(structural, id))
+                .flatMap(Optional::stream)
+                .findFirst();
+    }
+
+    private static String flatId(final String segment) {
+        return segment.replace(RECURRING_SYNTAX, "").replaceFirst(":\\d+$", "");
+    }
+
+    /**
+     * The units a DV_QUANTITY node allows; empty when it does not constrain them.
+     */
+    private static Set<String> unitsOf(final WebTemplateNode quantityNode) {
+        return quantityNode.getInputs().stream()
+                .filter(input -> "unit".equals(input.getSuffix()))
+                .flatMap(input -> input.getList().stream())
+                .map(WebTemplateInputValue::getValue)
+                .filter(StringUtils::isNotBlank)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * A rate value in a unit.
+     */
+    private record RateInUnit(BigDecimal value, String unit) {
+    }
+
+    /**
+     * The rate {@code value} {@code unit} in a unit the template allows, or null when there is none it converts to.
+     * <ol>
+     *     <li>any unit, as sent, when the template does not constrain them, and so the template's own units;</li>
+     *     <li>otherwise the template's spelling of the same unit (UCUM writes the litre {@code l} or {@code L}, so
+     *     {@code mL/h} is the template's {@code ml/h}), value unchanged;</li>
+     *     <li>otherwise the value converted to the first of the template's units that measures the same thing
+     *     ({@code mL/min} to {@code ml/h}, {@code mL/h} to {@code l/h}).</li>
+     * </ol>
+     * UCUM is case-sensitive: {@code Mg} is megagram, not milligram, so {@code Mg/h} converts to {@code mg/h} with
+     * a factor of 10^9. A unit that is not UCUM converts to nothing.
+     */
+    private static RateInUnit rateInUnitAllowedBy(final Set<String> templateUnits, final BigDecimal value,
+                                                  final String unit) {
+        if (templateUnits.isEmpty() || templateUnits.contains(unit)) {
+            return new RateInUnit(value, unit);
+        }
+        RateInUnit converted = null;
+        for (final String allowed : templateUnits) {
+            final BigDecimal factor = ucumFactor(unit, allowed);
+            if (factor == null) {
+                continue;
+            }
+            if (factor.compareTo(BigDecimal.ONE) == 0) {
+                return new RateInUnit(value, allowed);
+            }
+            if (converted == null) {
+                converted = new RateInUnit(value.multiply(factor), allowed);
+            }
+        }
+        return converted;
+    }
+
+    /**
+     * What one {@code from} is in {@code to}, by UCUM; null when they measure different things, or either one is
+     * not UCUM.
+     */
+    private static BigDecimal ucumFactor(final String from, final String to) {
+        // UCUM ignores annotations ({puff} = {tbl}) and defines arbitrary units by a fixed factor ([drp] = 1/20 mL):
+        // converting those would invent a dose, so they convert to nothing
+        if (from.contains("{") || from.contains("[") || to.contains("{") || to.contains("[")) {
+            return null;
+        }
+        try {
+            if (!Ucum.SERVICE.isComparable(from, to)) {
+                return null;
+            }
+            return new BigDecimal(Ucum.SERVICE.convert(new Decimal(1), from, to).asDecimal());
+        } catch (final UcumException | RuntimeException e) {
+            log.debug("Cannot convert '{}' to '{}' by UCUM: {}", from, to, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * The UCUM service, loaded on first use from the essence the UCUM library ships. Its model is only read after
+     * loading, so one instance serves every request.
+     */
+    private static final class Ucum {
+        private static final UcumService SERVICE = load();
+
+        private static UcumService load() {
+            try (InputStream essence = Ucum.class.getResourceAsStream("/ucum-essence.xml")) {
+                if (essence == null) {
+                    throw new IllegalStateException("ucum-essence.xml is not on the classpath");
+                }
+                return new UcumEssenceService(essence);
+            } catch (final IOException | UcumException e) {
+                throw new IllegalStateException("Cannot load the UCUM essence", e);
+            }
+        }
     }
 
     private String normalizeUcumUnit(final String unit) {
