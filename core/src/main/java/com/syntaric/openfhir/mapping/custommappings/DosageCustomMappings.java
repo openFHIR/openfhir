@@ -1446,8 +1446,9 @@ public class DosageCustomMappings extends CustomMapping {
      * with its value of {@code rmType}, as the template names it: {@code verabreichungsrate} in a German template,
      * {@code administration_rate} in an English one. Null when the template has no such element there.
      *
-     * <p>Without a template, or when the cluster itself is not found in it, the element is the one with the KDS
-     * flat id {@code kdsId}, and its value the leaf {@code kdsLeaf}, as before the elements were looked up.
+     * <p>Without a template, the element is the one with the KDS flat id {@code kdsId}, and its value the leaf
+     * {@code kdsLeaf}, as before the elements were looked up. With a template that has no such cluster, null: the KDS
+     * ids would be a guess the template cannot confirm.
      */
     private static DosageElement dosageElement(final WebTemplate webTemplate,
                                                final String clusterPath,
@@ -1456,10 +1457,13 @@ public class DosageCustomMappings extends CustomMapping {
                                                final String kdsId,
                                                final String kdsLeaf) {
         final String cluster = withoutArchetypePrefix(clusterPath);
-        final WebTemplateNode clusterNode = webTemplate == null ? null : nodeAtFlatPath(webTemplate, cluster);
-        if (clusterNode == null) {
+        if (webTemplate == null) {
             return kdsId == null ? null : new DosageElement(appendFlatChild(clusterPath, kdsId),
                     appendFlatChild(clusterPath, kdsId + "/" + kdsLeaf), null);
+        }
+        final WebTemplateNode clusterNode = nodeAtFlatPath(webTemplate, cluster);
+        if (clusterNode == null) {
+            return null;
         }
         final WebTemplateNode value = elementWithNodeId(clusterNode, nodeId)
                 .flatMap(element -> element.getChildren().stream()
@@ -1486,7 +1490,7 @@ public class DosageCustomMappings extends CustomMapping {
                                                  final String rmType,
                                                  final List<String> kdsValuePaths) {
         final String cluster = withoutArchetypePrefix(clusterPath);
-        if (webTemplate == null || nodeAtFlatPath(webTemplate, cluster) == null) {
+        if (webTemplate == null) {
             return kdsValuePaths;
         }
         final DosageElement element = dosageElement(webTemplate, cluster, nodeId, rmType, null, null);
@@ -1622,6 +1626,11 @@ public class DosageCustomMappings extends CustomMapping {
      * not UCUM.
      */
     private static BigDecimal ucumFactor(final String from, final String to) {
+        // UCUM ignores annotations ({puff} = {tbl}) and defines arbitrary units by a fixed factor ([drp] = 1/20 mL):
+        // converting those would invent a dose, so they convert to nothing
+        if (from.contains("{") || from.contains("[") || to.contains("{") || to.contains("[")) {
+            return null;
+        }
         try {
             if (!Ucum.SERVICE.isComparable(from, to)) {
                 return null;

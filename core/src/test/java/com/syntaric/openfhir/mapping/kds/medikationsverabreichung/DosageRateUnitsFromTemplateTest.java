@@ -234,6 +234,25 @@ public class DosageRateUnitsFromTemplateTest extends KdsGenericTest {
         Assert.assertTrue(warnings.get(0).diagnostics(), warnings.get(0).diagnostics().contains("'Tropfen/h'"));
     }
 
+    /**
+     * UCUM ignores annotations and knows arbitrary units such as the drop: {@code [drp]/min} would be silently
+     * converted by assuming 20 drops per mL, and {@code mL{sodium}/h} would lose its annotation. Neither is a
+     * conversion the sender asked for, so the rate is dropped with a warning.
+     */
+    @Test
+    public void rateInAnArbitraryOrAnnotatedUnit_isNotConverted_butDroppedWithAWarning() {
+        for (final String numerator : new String[]{"[drp]", "mL{sodium}"}) {
+            final Bundle bundle = getTestBundle(INPUT);
+            setRateNumeratorUnit(bundle, numerator);
+
+            final MappingIssueCollector issues = new MappingIssueCollector();
+            final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate, issues);
+
+            Assert.assertFalse(numerator, flat.has(RATE + "|magnitude"));
+            Assert.assertEquals(numerator, 1, rateWarnings(issues).size());
+        }
+    }
+
     @Test
     public void rateWithoutAUnit_isReportedNotDroppedSilently() {
         final Bundle bundle = getTestBundle(INPUT);

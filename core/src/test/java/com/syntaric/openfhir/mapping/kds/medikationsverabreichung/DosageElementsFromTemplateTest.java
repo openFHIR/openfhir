@@ -8,6 +8,9 @@ import com.syntaric.openfhir.mapping.helpers.DataWithIndex;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.mapping.kds.KdsGenericTest;
 import com.syntaric.openfhir.operations.MappingIssueCollector;
+import com.syntaric.openfhir.terminology.NoOpTerminologyTranslator;
+import com.syntaric.openfhir.util.NoOpPrePostOpenEhrPopulator;
+import com.syntaric.openfhir.util.OpenEhrPopulator;
 import java.util.List;
 import lombok.SneakyThrows;
 import org.apache.commons.io.IOUtils;
@@ -119,6 +122,33 @@ public class DosageElementsFromTemplateTest extends KdsGenericTest {
     }
 
     /**
+     * Without a rate, the ratio is derived from the dose and the duration, so the dose is read from the element the
+     * template names too ({@code dose} in the English template, {@code dosis} in the KDS one).
+     */
+    @Test
+    public void toFhir_readsTheDoseTheTemplateNames() {
+        final WebTemplate english = englishTemplate();
+        final WebTemplateNode dose = dosageElement(english, "at0144");
+        final WebTemplateNode doseValue = dose.getChildren().stream()
+                .filter(child -> "DV_QUANTITY".equals(child.getRmType()))
+                .findFirst().orElseThrow(() -> new AssertionError("the dose element allows no DV_QUANTITY"));
+        final String clusterInFlat = "kds_medikamentenverabreichungen/arzneimittelanwendung:0/dosierung";
+        final String dosePath = clusterInFlat + "/dose" + ("value".equals(doseValue.getId()) ? "" : "/" + doseValue.getId());
+        final JsonObject flat = new JsonObject();
+        flat.addProperty(dosePath + "|magnitude", 120);
+        flat.addProperty(dosePath + "|unit", "mL");
+        flat.addProperty(clusterInFlat + "/administration_duration" + durationLeaf(english), "PT30M");
+
+        final Ratio ratio = rateRatioFrom(flat, english);
+
+        Assert.assertNotNull(flat.toString(), ratio);
+        Assert.assertEquals(0, ratio.getNumerator().getValue().compareTo(new java.math.BigDecimal("120")));
+        Assert.assertEquals("mL", ratio.getNumerator().getCode());
+        Assert.assertEquals(0, ratio.getDenominator().getValue().compareTo(new java.math.BigDecimal("30")));
+        Assert.assertEquals("min", ratio.getDenominator().getCode());
+    }
+
+    /**
      * A template without the duration element: the duration is not written (writing it would make the whole
      * composition fail), a warning says so, and the rate and the rest are still mapped.
      */
@@ -143,6 +173,34 @@ public class DosageElementsFromTemplateTest extends KdsGenericTest {
     }
 
     /**
+     * A template is known but has no dosage cluster at the mapping's path: nothing is written (the KDS ids would
+     * be guessed, without the template's units, and could make the composition fail), and a warning says so.
+     */
+    @Test
+    public void clusterMissingFromTheTemplate_isDroppedWithAWarning() {
+        final WebTemplate english = englishTemplate();
+        final MappingHelper helper = new MappingHelper();
+        helper.setProgrammedMapping("ratio_to_dosage_action");
+        helper.setFullOpenEhrFlatPath(CLUSTER + "_not_in_the_template");
+        helper.setPossibleRmTypes(List.of("CLUSTER"));
+        final Ratio ratio = new Ratio();
+        ratio.setNumerator(new Quantity().setValue(120).setCode("mL"));
+        ratio.setDenominator(new Quantity().setValue(30).setCode("min"));
+        final OpenEhrPopulator populator = new OpenEhrPopulator(openFhirMapperUtils, new NoOpTerminologyTranslator(),
+                new NoOpPrePostOpenEhrPopulator(), openFhirStringUtils);
+        final JsonObject flat = new JsonObject();
+        final MappingIssueCollector issues = new MappingIssueCollector();
+
+        new DosageCustomMappings().applyFhirToOpenEhrMapping(helper, ratio, List.of("CLUSTER"), flat, populator,
+                openFhirMapperUtils, openFhirStringUtils, issues, english);
+
+        Assert.assertEquals(flat.toString(), 0, flat.size());
+        Assert.assertEquals(issues.getIssues().toString(), 2, dosageWarnings(issues).size());
+        Assert.assertTrue(issues.getIssues().toString(), dosageWarnings(issues).stream()
+                .allMatch(warning -> warning.diagnostics().contains("_not_in_the_template")));
+    }
+
+    /**
      * The fixture mapped to a composition of {@code writtenWith}, then read back by the mapping code with the
      * template {@code readWith}.
      */
@@ -151,6 +209,10 @@ public class DosageElementsFromTemplateTest extends KdsGenericTest {
                 writtenWith, new MappingIssueCollector());
         final JsonObject flat = JsonParser.parseString(new FlatJsonMarshaller().toFlatJson(composition, writtenWith))
                 .getAsJsonObject();
+        return rateRatioFrom(flat, readWith);
+    }
+
+    private Ratio rateRatioFrom(final JsonObject flat, final WebTemplate readWith) {
         final MappingHelper helper = new MappingHelper();
         helper.setProgrammedMapping("ratio_to_dosage_action");
         final String cluster = "kds_medikamentenverabreichungen/arzneimittelanwendung[n]/dosierung";
@@ -158,6 +220,14 @@ public class DosageElementsFromTemplateTest extends KdsGenericTest {
                 flat, -1, cluster, "MedicationAdministration", "rate", openFhirStringUtils, openFhirMapperUtils,
                 new MappingIssueCollector(), readWith);
         return read == null || !(read.getData() instanceof Ratio ratio) ? null : ratio;
+    }
+
+    /** The duration's leaf in the flat form: none when the element allows a single type. */
+    private static String durationLeaf(final WebTemplate template) {
+        final WebTemplateNode value = dosageElement(template, "at0102").getChildren().stream()
+                .filter(child -> "DV_DURATION".equals(child.getRmType()))
+                .findFirst().orElseThrow(() -> new AssertionError("the duration element allows no DV_DURATION"));
+        return "value".equals(value.getId()) ? "" : "/" + value.getId();
     }
 
     private static void assertSameQuantity(final Quantity expected, final Quantity actual) {
