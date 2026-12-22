@@ -63,6 +63,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   given no template check nothing against it. `DosageCustomMappings` implements only the
   `applyFhirToOpenEhrMapping` that takes a `MappingIssueCollector` and a `WebTemplate`: called without them, it
   now writes nothing and returns `false`
+- For code that extends the engine, to FHIR the same way: `ToFhirMappingEngine.mapToFhir` has one signature, which
+  takes the collector, the id seed and the request's `WebTemplate`, and `handleMappingIterations` takes the
+  `WebTemplate` too. The overloads without them are removed. `DosageCustomMappings` implements only the
+  `applyOpenEhrToFhirMapping` that takes a `MappingIssueCollector` and a `WebTemplate`: called without them, it
+  now returns `null`
 - to FHIR: resource ids are deterministic (FHIRConnect ID-Management). Exporting the same Composition again with
   the same mappings and template gives every resource the engine creates the same `id` and `fullUrl`
   (`urn:uuid:<id>`); top-level resources and resources moved out of a reference into their own entry now get an

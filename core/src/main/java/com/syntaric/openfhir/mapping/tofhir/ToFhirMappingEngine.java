@@ -90,30 +90,6 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
     }
 
     /**
-     * Same as {@link #mapToFhir(Map, JsonObject, Spec.Version, MappingIssueCollector)} with a
-     * {@link MappingIssueCollector#failFast() fail-fast} collector: nobody reads the issues back, so the first
-     * failed mapping is thrown as a {@link com.syntaric.openfhir.util.MappingExecutionException}.
-     */
-    public IBaseBundle mapToFhir(final Map<String, List<MappingHelper>> mappingHelpersByArchetype,
-                                 final JsonObject flatJsonObject,
-                                 final Spec.Version fhirVersion) {
-        return mapToFhir(mappingHelpersByArchetype, flatJsonObject, fhirVersion, MappingIssueCollector.failFast());
-    }
-
-    /**
-     * Same as {@link #mapToFhir(Map, JsonObject, Spec.Version, MappingIssueCollector, String, WebTemplate)} without
-     * an id seed and without a template: resources keep the ids they had before deterministic ids, and mapping codes
-     * get no template, so they fall back to what they assume without one (e.g. the dosage mapping codes look for the
-     * KDS flat ids).
-     */
-    public IBaseBundle mapToFhir(final Map<String, List<MappingHelper>> mappingHelpersByArchetype,
-                                 final JsonObject flatJsonObject,
-                                 final Spec.Version fhirVersion,
-                                 final MappingIssueCollector issueCollector) {
-        return mapToFhir(mappingHelpersByArchetype, flatJsonObject, fhirVersion, issueCollector, null, null);
-    }
-
-    /**
      * Maps one Composition. With an {@code idSeed} (the version-less uid, or its repeat seed, see
      * {@link ResourceIds#seedOf(com.nedap.archie.rm.composition.Composition)} and
      * {@link ResourceIds#seedOfRepeat(String, int)}) each top-level resource gets a deterministic internal
@@ -126,7 +102,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
      * a top-level resource, a random one on a Bundle entry.
      *
      * @param webTemplate the template of this request, handed to mapping codes so they can find the elements they
-     *                    read (e.g. the dosage cluster's administration rate); null when not known
+     *                    read (e.g. the dosage cluster's administration rate). Null only where no template exists,
+     *                    as in unit tests of the engine
      */
     public IBaseBundle mapToFhir(final Map<String, List<MappingHelper>> mappingHelpersByArchetype,
                                  final JsonObject flatJsonObject,
@@ -275,19 +252,16 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
      * reported through {@link #reportMappingFailure} — recorded as an {@code error} issue naming the mapping, or
      * thrown as a {@link MappingExecutionException} when the collector is fail-fast — and the loop moves on to the
      * next helper, so one broken mapping does not lose the rest of the resource.
+     *
+     * @param webTemplate the template of this request, handed to mapping codes. Null only where no template exists,
+     *                    as in unit tests of the engine: mapping codes then fall back to what they assume without one
+     *                    (e.g. the dosage mapping codes look for the KDS flat ids).
      */
     public void handleMappingIterations(final List<MappingHelper> helpers,
                                         final JsonObject jsonObject,
                                         final Spec.Version fhirVersion,
-                                        final MappingIssueCollector issueCollector) {
-        handleMappingIterations(helpers, jsonObject, fhirVersion, issueCollector, null);
-    }
-
-    private void handleMappingIterations(final List<MappingHelper> helpers,
-                                         final JsonObject jsonObject,
-                                         final Spec.Version fhirVersion,
-                                         final MappingIssueCollector issueCollector,
-                                         final WebTemplate webTemplate) {
+                                        final MappingIssueCollector issueCollector,
+                                        final WebTemplate webTemplate) {
         for (final MappingHelper mappingHelper : helpers) {
             if (mappingHelper.isOpenEhrPathUnresolved()) {
                 // the openEHR path is not in the template (reported when the helpers were constructed)

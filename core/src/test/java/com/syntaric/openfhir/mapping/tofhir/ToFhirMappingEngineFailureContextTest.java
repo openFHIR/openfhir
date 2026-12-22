@@ -109,6 +109,14 @@ public class ToFhirMappingEngineFailureContextTest {
         return JsonParser.parseString("{\"body_weight/any_event:0/weight|magnitude\": 70}").getAsJsonObject();
     }
 
+    /**
+     * No template: these mappings are built by hand and use no mapping code that reads one.
+     */
+    private void iterate(final List<MappingHelper> helpers, final JsonObject flat,
+                         final MappingIssueCollector collector) {
+        engine.handleMappingIterations(helpers, flat, Spec.Version.R4, collector, null);
+    }
+
     private static List<MappingIssueCollector.MappingIssue> errors(final MappingIssueCollector collector) {
         return collector.getIssues().stream()
                 .filter(i -> MappingIssueCollector.SEVERITY_ERROR.equals(i.severity()))
@@ -119,8 +127,7 @@ public class ToFhirMappingEngineFailureContextTest {
     public void lenientCollectorRecordsTheFailureWithContextAndContinues() {
         final MappingIssueCollector collector = new MappingIssueCollector();
 
-        engine.handleMappingIterations(List.of(hardcodedHelper(BROKEN), hardcodedHelper("healthy")), flat(),
-                Spec.Version.R4, collector);
+        iterate(List.of(hardcodedHelper(BROKEN), hardcodedHelper("healthy")), flat(), collector);
 
         final List<MappingIssueCollector.MappingIssue> errors = errors(collector);
         Assert.assertEquals(1, errors.size());
@@ -150,8 +157,8 @@ public class ToFhirMappingEngineFailureContextTest {
     @Test
     public void failFastCollectorThrowsWithTheSameContext() {
         try {
-            engine.handleMappingIterations(List.of(hardcodedHelper(BROKEN), hardcodedHelper("healthy")), flat(),
-                    Spec.Version.R4, MappingIssueCollector.failFast());
+            iterate(List.of(hardcodedHelper(BROKEN), hardcodedHelper("healthy")), flat(),
+                    MappingIssueCollector.failFast());
             Assert.fail("expected MappingExecutionException");
         } catch (final MappingExecutionException e) {
             Assert.assertEquals(BROKEN, e.getContext().mappingName());
@@ -175,7 +182,7 @@ public class ToFhirMappingEngineFailureContextTest {
         parent.setChildren(new ArrayList<>(List.of(hardcodedHelper(BROKEN), hardcodedHelper("sibling"))));
 
         final MappingIssueCollector lenient = new MappingIssueCollector();
-        engine.handleMappingIterations(List.of(parent), flat(), Spec.Version.R4, lenient);
+        iterate(List.of(parent), flat(), lenient);
 
         final List<MappingIssueCollector.MappingIssue> errors = errors(lenient);
         Assert.assertEquals(1, errors.size());
@@ -185,7 +192,7 @@ public class ToFhirMappingEngineFailureContextTest {
                 ArgumentMatchers.any(), ArgumentMatchers.anyInt(), ArgumentMatchers.any());
 
         try {
-            engine.handleMappingIterations(List.of(parent), flat(), Spec.Version.R4, MappingIssueCollector.failFast());
+            iterate(List.of(parent), flat(), MappingIssueCollector.failFast());
             Assert.fail("expected MappingExecutionException");
         } catch (final MappingExecutionException e) {
             Assert.assertEquals(BROKEN, e.getContext().mappingName());
@@ -205,7 +212,7 @@ public class ToFhirMappingEngineFailureContextTest {
         parent.setChildren(new ArrayList<>(List.of(child)));
 
         final MappingIssueCollector collector = new MappingIssueCollector();
-        engine.handleMappingIterations(List.of(parent), flat(), Spec.Version.R4, collector);
+        iterate(List.of(parent), flat(), collector);
 
         Assert.assertTrue(errors(collector).isEmpty());
         Assert.assertTrue(collector.getIssues().stream().anyMatch(i ->
@@ -217,8 +224,7 @@ public class ToFhirMappingEngineFailureContextTest {
     public void skippedMappingWarningNamesTheMappingContext() {
         final MappingIssueCollector collector = new MappingIssueCollector();
 
-        engine.handleMappingIterations(List.of(hardcodedHelper("healthy")), new JsonObject(), Spec.Version.R4,
-                collector);
+        iterate(List.of(hardcodedHelper("healthy")), new JsonObject(), collector);
 
         Assert.assertEquals(1, collector.getIssues().size());
         final String diagnostics = collector.getIssues().get(0).diagnostics();

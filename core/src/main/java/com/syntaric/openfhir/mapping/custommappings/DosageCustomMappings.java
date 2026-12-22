@@ -120,20 +120,6 @@ public class DosageCustomMappings extends CustomMapping {
                                                    final String resourceType,
                                                    final String fhirPath,
                                                    final OpenFhirStringUtils stringUtils,
-                                                   final OpenFhirMapperUtils mapperUtils) {
-        return applyOpenEhrToFhirMapping(mappingHelper, joinedValues, valueHolder, lastIndex, path, resourceType,
-                fhirPath, stringUtils, mapperUtils, new MappingIssueCollector(), null);
-    }
-
-    @Override
-    public DataWithIndex applyOpenEhrToFhirMapping(final MappingHelper mappingHelper,
-                                                   final List<String> joinedValues,
-                                                   final JsonObject valueHolder,
-                                                   final Integer lastIndex,
-                                                   final String path,
-                                                   final String resourceType,
-                                                   final String fhirPath,
-                                                   final OpenFhirStringUtils stringUtils,
                                                    final OpenFhirMapperUtils mapperUtils,
                                                    final MappingIssueCollector issueCollector,
                                                    final WebTemplate webTemplate) {
