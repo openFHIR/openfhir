@@ -461,7 +461,27 @@ public class OpenEhrPopulator {
             if (StringUtils.isBlank(unit)) {
                 unit = getQuantityUnit(value);
             }
-            addToConstructingFlat(path + "|unit", translate(unit, getQuantitySystem(value), terminology), flat);
+            final String system = getQuantitySystem(value);
+            final Coding translated = translateCoding(unit, system, terminology);
+            final boolean codeTranslated = translated != null && StringUtils.isNotBlank(translated.getCode())
+                    && !translated.getCode().equals(unit);
+            addToConstructingFlat(path + "|unit",
+                                  translated != null && StringUtils.isNotBlank(translated.getCode())
+                                          ? translated.getCode() : unit, flat);
+            // FHIRConnect pairs Quantity.system with units_system, UCUM included. A unit the terminology
+            // translated takes the system of the translation; if the translation names none, no units_system is
+            // written, which openEHR reads as UCUM. The source system is not kept for it, as it does not describe
+            // the translated code. Otherwise a system the translation supplies wins over the given one. A system
+            // with no unit to qualify is not written.
+            final String translatedSystem = translated != null && StringUtils.isNotBlank(translated.getSystem())
+                    ? translated.getSystem() : null;
+            final String unitsSystem = translatedSystem != null || codeTranslated ? translatedSystem : system;
+            // An earlier Quantity on this path may have left a units_system, which would qualify the new unit. A
+            // Quantity with no unit leaves the earlier unit in place, and its system with it.
+            if (StringUtils.isNotBlank(unit)) {
+                flat.remove(path + "|units_system");
+                addToConstructingFlat(path + "|units_system", StringUtils.defaultIfBlank(unitsSystem, null), flat);
+            }
             return true;
         } else if (isRatio(value)) {
             setOpenEhrValue(helper, path, getRatioNumerator(value), FhirConnectConst.DV_QUANTITY, isMultipleTypes, flat,

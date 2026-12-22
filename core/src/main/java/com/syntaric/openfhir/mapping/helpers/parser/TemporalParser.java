@@ -179,6 +179,15 @@ public class TemporalParser {
                 populated = true;
             }
         }
+        // a DV_QUANTITY bound (one with a magnitude): its units_system is the Quantity's system, and UCUM when it
+        // names none. Bounds of other intervals (a DV_DURATION's |value) get no system.
+        String unitsSystemPath = find(joinedValues, side + "|units_system");
+        String unitsSystem = unitsSystemPath == null ? null : fhirValueReaders.get(valueHolder, unitsSystemPath);
+        if (q.hasValue() && StringUtils.isNotBlank(unitsSystem)) {
+            q.setSystem(unitsSystem);
+        } else if (q.hasValue() && (q.hasCode() || q.hasUnit())) {
+            q.setSystem("http://unitsofmeasure.org");
+        }
 
         return populated ? q : null;
     }

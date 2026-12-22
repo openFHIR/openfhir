@@ -379,6 +379,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "mg/min",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 5.0
                       },
                       "archetype_node_id": "at0134"

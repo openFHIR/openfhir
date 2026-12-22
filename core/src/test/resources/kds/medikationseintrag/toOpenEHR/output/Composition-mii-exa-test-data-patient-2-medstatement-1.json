@@ -371,6 +371,7 @@
                               "value": {
                                 "_type": "DV_QUANTITY",
                                 "units": "mg",
+                                "units_system": "http://unitsofmeasure.org",
                                 "magnitude": 10.0
                               },
                               "archetype_node_id": "at0153"
@@ -384,6 +385,7 @@
                               "value": {
                                 "_type": "DV_QUANTITY",
                                 "units": "1",
+                                "units_system": "http://unitsofmeasure.org",
                                 "magnitude": 1.0
                               },
                               "archetype_node_id": "at0157"
@@ -419,6 +421,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "mg",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 10.0
                       },
                       "archetype_node_id": "at0144"
