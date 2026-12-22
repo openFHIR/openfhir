@@ -78,57 +78,15 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
     }
 
     /**
-     * Same as {@link #mapToOpenEhr(List, JsonObject, IBase, boolean, Map, Spec.Version, MappingIssueCollector)}
-     * with a {@link MappingIssueCollector#failFast() fail-fast} collector: nobody reads the issues back, so the
-     * first failed mapping is thrown as a {@link MappingExecutionException}.
-     */
-    public JsonObject mapToOpenEhr(final List<MappingHelper> mappingHelpers,
-                                   final JsonObject finalFlat,
-                                   final IBase dataPoint,
-                                   final boolean firstWalkOverModelMapping,
-                                   final Map<String, Integer> indexByHierarchyPath,
-                                   final Spec.Version fhirVersion) {
-        return mapToOpenEhr(mappingHelpers, finalFlat, dataPoint, firstWalkOverModelMapping, indexByHierarchyPath,
-                fhirVersion, MappingIssueCollector.failFast());
-    }
-
-    /**
-     * Same as {@link #mapToOpenEhr(List, JsonObject, IBase, boolean, Map, Spec.Version, MappingIssueCollector,
-     * WebTemplate)} without a template: mapping codes get none, so they check nothing against it (e.g. the dosage
-     * mapping codes accept a rate in any unit).
-     */
-    public JsonObject mapToOpenEhr(final List<MappingHelper> mappingHelpers,
-                                   final JsonObject finalFlat,
-                                   final IBase dataPoint,
-                                   final boolean firstWalkOverModelMapping,
-                                   final Map<String, Integer> indexByHierarchyPath,
-                                   final Spec.Version fhirVersion,
-                                   final MappingIssueCollector issueCollector) {
-        return mapToOpenEhr(mappingHelpers, finalFlat, dataPoint, firstWalkOverModelMapping, indexByHierarchyPath,
-                fhirVersion, issueCollector, null);
-    }
-
-    /**
-     * @param webTemplate the template of this request, handed to mapping codes so they can read its constraints
-     *                    (e.g. the units a DV_QUANTITY allows); null when not known
-     */
-    public JsonObject mapToOpenEhr(final List<MappingHelper> mappingHelpers,
-                                   final JsonObject finalFlat,
-                                   final IBase dataPoint,
-                                   final boolean firstWalkOverModelMapping,
-                                   final Map<String, Integer> indexByHierarchyPath,
-                                   final Spec.Version fhirVersion,
-                                   final MappingIssueCollector issueCollector,
-                                   final WebTemplate webTemplate) {
-        return mapToOpenEhr(mappingHelpers, finalFlat, dataPoint, firstWalkOverModelMapping, indexByHierarchyPath,
-                fhirVersion, issueCollector, new CodedTextPreferredTerms(), webTemplate);
-    }
-
-    /**
-     * As {@link #mapToOpenEhr(List, JsonObject, IBase, boolean, Map, Spec.Version, MappingIssueCollector,
-     * WebTemplate)}, holding the preferred term of each DV_CODED_TEXT written from a CodeableConcept in
-     * {@code preferredTerms}, which the flat format has no place for (see {@link CodedTextPreferredTerms}). One
-     * instance serves one mapping call.
+     * Maps {@code dataPoint} into {@code finalFlat} with {@code mappingHelpers}.
+     *
+     * @param preferredTerms holds the preferred term of each DV_CODED_TEXT written from a CodeableConcept, which the
+     *                       flat format has no place for (see {@link CodedTextPreferredTerms}). One instance serves
+     *                       one mapping call.
+     * @param webTemplate    the template of this request, handed to mapping codes so they can read its constraints
+     *                       (e.g. the units a DV_QUANTITY allows). Null only where no template exists, as in unit
+     *                       tests of the engine: mapping codes then check nothing against it (e.g. the dosage mapping
+     *                       codes accept a rate in any unit).
      */
     public JsonObject mapToOpenEhr(final List<MappingHelper> mappingHelpers,
                                    final JsonObject finalFlat,

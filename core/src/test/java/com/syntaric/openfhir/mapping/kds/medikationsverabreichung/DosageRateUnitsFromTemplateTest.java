@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.syntaric.openfhir.OpenFhirMappingContext;
 import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.mapping.custommappings.CustomMappingRegistry;
+import com.syntaric.openfhir.mapping.helpers.CodedTextPreferredTerms;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.mapping.kds.KdsGenericTest;
 import com.syntaric.openfhir.mapping.toopenehr.ToOpenEhrMappingEngine;
@@ -337,7 +338,7 @@ public class DosageRateUnitsFromTemplateTest extends KdsGenericTest {
 
         final MappingIssueCollector issues = new MappingIssueCollector();
         final JsonObject flat = engine.mapToOpenEhr(helpers, new JsonObject(), administration, true, new HashMap<>(),
-                Spec.Version.R4, issues, reuploaded);
+                Spec.Version.R4, issues, new CodedTextPreferredTerms(), reuploaded);
 
         // the helpers' template would have kept 450 ml/h; the request's allows only l/h, so it is converted
         Assert.assertEquals(flat.toString(), "l/h", flat.getAsJsonPrimitive(RATE + "|unit").getAsString());
