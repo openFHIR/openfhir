@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.syntaric.openfhir.fc.FhirConnectConst;
 import com.syntaric.openfhir.mapping.helpers.DataWithIndex;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
+import com.syntaric.openfhir.operations.MappingIssueCollector;
 import com.syntaric.openfhir.util.NoOpPrePostOpenEhrPopulator;
 import com.syntaric.openfhir.util.OpenEhrPopulator;
 import com.syntaric.openfhir.util.OpenFhirMapperUtils;
@@ -49,7 +50,8 @@ public class DosageQuantityToRangeUnitsSystemTest {
         range.getHigh().setValue(new BigDecimal("2")).setCode("mg");
 
         Assert.assertTrue(new DosageCustomMappings().applyFhirToOpenEhrMapping(
-                helper, range, helper.getPossibleRmTypes(), flat, populator, mapperUtils, stringUtils));
+                helper, range, helper.getPossibleRmTypes(), flat, populator, mapperUtils, stringUtils,
+                new MappingIssueCollector(), null));
 
         Assert.assertFalse("stale units_system left behind: " + flat, flat.has(PATH + "|units_system"));
         Assert.assertFalse(flat.has(PATH + "|magnitude"));
@@ -80,7 +82,8 @@ public class DosageQuantityToRangeUnitsSystemTest {
 
         final JsonObject flat = new JsonObject();
         Assert.assertTrue(dosage.applyFhirToOpenEhrMapping(
-                helper, range, helper.getPossibleRmTypes(), flat, populator, mapperUtils, stringUtils));
+                helper, range, helper.getPossibleRmTypes(), flat, populator, mapperUtils, stringUtils,
+                new MappingIssueCollector(), null));
         Assert.assertEquals(flat.toString(), EDQM, flat.get(intervalPath + "/lower|units_system").getAsString());
         Assert.assertEquals(flat.toString(), UCUM, flat.get(intervalPath + "/upper|units_system").getAsString());
 

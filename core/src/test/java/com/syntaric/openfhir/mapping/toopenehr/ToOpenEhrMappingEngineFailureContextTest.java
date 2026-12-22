@@ -7,6 +7,7 @@ import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.fc.schema.model.Condition;
 import com.syntaric.openfhir.mapping.custommappings.CustomMapping;
 import com.syntaric.openfhir.mapping.custommappings.CustomMappingRegistry;
+import com.syntaric.openfhir.mapping.helpers.CodedTextPreferredTerms;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.operations.MappingIssueCollector;
 import com.syntaric.openfhir.producers.FhirContextRegistry;
@@ -111,8 +112,17 @@ public class ToOpenEhrMappingEngineFailureContextTest {
 
     private JsonObject run(final List<MappingHelper> helpers, final Observation resource,
                            final MappingIssueCollector collector) {
+        return map(helpers, resource, true, collector);
+    }
+
+    /**
+     * No template: these mappings are built by hand and use no mapping code that reads one.
+     */
+    private JsonObject map(final List<MappingHelper> helpers, final IBase dataPoint,
+                           final boolean firstWalkOverModelMapping, final MappingIssueCollector collector) {
         final JsonObject flat = new JsonObject();
-        engine.mapToOpenEhr(helpers, flat, resource, true, new HashMap<>(), Spec.Version.R4, collector);
+        engine.mapToOpenEhr(helpers, flat, dataPoint, firstWalkOverModelMapping, new HashMap<>(), Spec.Version.R4,
+                collector, new CodedTextPreferredTerms(), null);
         return flat;
     }
 
@@ -220,8 +230,7 @@ public class ToOpenEhrMappingEngineFailureContextTest {
         final Coding coding = new Coding("http://loinc.org", "8287-5", "Head circumference");
 
         final MappingIssueCollector collector = new MappingIssueCollector();
-        final JsonObject flat = new JsonObject();
-        engine.mapToOpenEhr(List.of(helper), flat, coding, false, new HashMap<>(), Spec.Version.R4, collector);
+        map(List.of(helper), coding, false, collector);
 
         Assert.assertEquals(1, warnings(collector).size());
         final String diagnostics = warnings(collector).get(0).diagnostics();
@@ -231,7 +240,7 @@ public class ToOpenEhrMappingEngineFailureContextTest {
 
         final Coding huge = new Coding("http://loinc.org", "8287-5", "x".repeat(5000));
         final MappingIssueCollector truncating = new MappingIssueCollector();
-        engine.mapToOpenEhr(List.of(helper), new JsonObject(), huge, false, new HashMap<>(), Spec.Version.R4, truncating);
+        map(List.of(helper), huge, false, truncating);
         final String truncated = warnings(truncating).get(0).diagnostics();
         Assert.assertTrue(truncated, truncated.contains("(truncated, "));
         Assert.assertTrue(truncated, truncated.length() < 3000);

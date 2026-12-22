@@ -62,6 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   combined unit has no single system
 - to FHIR: the unit translator gets the unit's `units_system` instead of always UCUM, so a translator that
   matches units by system looks a unit from another system up in that system
+- to openEHR: the `ratio_to_dosage` and `ratio_to_dosage_action` mapping codes (R4 only) write the administration
+  rate in a unit the template allows (any unit when it does not constrain them), instead of only `l/h`, `ml/h`,
+  `ml/s` or `ml/min`. A rate in another unit is converted by UCUM (`mL/min` to `ml/h`); the rate's unit is no
+  longer lowercased. A rate that cannot be converted, has no unit, or whose element the template lacks is not
+  written, and is now reported as a warning instead of being dropped silently
+- For code that extends the engine: `ToOpenEhrMappingEngine.mapToOpenEhr` has one signature, which takes the
+  request's `WebTemplate` and a `CodedTextPreferredTerms`. The overloads without them are removed; mapping codes
+  given no template check nothing against it. `DosageCustomMappings` implements only the
+  `applyFhirToOpenEhrMapping` that takes a `MappingIssueCollector` and a `WebTemplate`: called without them, it
+  now writes nothing and returns `false`
 - to FHIR: resource ids are deterministic (FHIRConnect ID-Management). Exporting the same Composition again with
   the same mappings and template gives every resource the engine creates the same `id` and `fullUrl`
   (`urn:uuid:<id>`); top-level resources and resources moved out of a reference into their own entry now get an
