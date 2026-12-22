@@ -124,7 +124,7 @@ public class ToFhir {
 
             final MappingTimer mapTimer = MappingTimer.start();
             final IBaseBundle creatingBundle = toFhirMappingEngine.mapToFhir(mappingHelpers, flatJsonObject,
-                    fhirVersion, issueCollector, idSeed);
+                    fhirVersion, issueCollector, idSeed, webTemplate);
             metricsLogger.record("compositionsToFhir.mapToFhir", compositionContext, mapTimer.elapsedMs());
 
             toFhirMappingEngine.mergeEntries(returningBundle, creatingBundle, fhirVersion);

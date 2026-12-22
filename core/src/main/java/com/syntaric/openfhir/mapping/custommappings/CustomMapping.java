@@ -112,7 +112,11 @@ public abstract class CustomMapping {
     }
 
     /**
-     * Apply a custom mapping from openEHR to FHIR.
+     * Apply a custom mapping from openEHR to FHIR, without the template of the request. The engine calls
+     * {@link #applyOpenEhrToFhirMapping(MappingHelper, List, JsonObject, Integer, String, String, String,
+     * OpenFhirStringUtils, OpenFhirMapperUtils, MappingIssueCollector, WebTemplate)}, which by default calls this one.
+     * An override of this method that delegates to that one must also override that one, otherwise the two call
+     * each other forever.
      *
      * @return a DataWithIndex result, or null if not applicable.
      */
@@ -126,6 +130,29 @@ public abstract class CustomMapping {
                                                    final OpenFhirStringUtils stringUtils,
                                                    final OpenFhirMapperUtils mapperUtils) {
         return null;
+    }
+
+    /**
+     * Apply a custom mapping from openEHR to FHIR. The engine calls this one; by default it delegates to
+     * {@link #applyOpenEhrToFhirMapping(MappingHelper, List, JsonObject, Integer, String, String, String,
+     * OpenFhirStringUtils, OpenFhirMapperUtils)}, so a custom mapping overrides whichever it needs.
+     *
+     * @param webTemplate the template of the current request, to find elements in; null when not known
+     * @return a DataWithIndex result, or null if not applicable.
+     */
+    public DataWithIndex applyOpenEhrToFhirMapping(final MappingHelper mappingHelper,
+                                                   final List<String> joinedValues,
+                                                   final JsonObject valueHolder,
+                                                   final Integer lastIndex,
+                                                   final String path,
+                                                   final String resourceType,
+                                                   final String fhirPath,
+                                                   final OpenFhirStringUtils stringUtils,
+                                                   final OpenFhirMapperUtils mapperUtils,
+                                                   final MappingIssueCollector issueCollector,
+                                                   final WebTemplate webTemplate) {
+        return applyOpenEhrToFhirMapping(mappingHelper, joinedValues, valueHolder, lastIndex, path, resourceType,
+                fhirPath, stringUtils, mapperUtils);
     }
 
 }

@@ -88,7 +88,8 @@ public class DosageQuantityToRangeUnitsSystemTest {
         Assert.assertEquals(flat.toString(), UCUM, flat.get(intervalPath + "/upper|units_system").getAsString());
 
         final DataWithIndex back = dosage.applyOpenEhrToFhirMapping(helper, List.copyOf(flat.keySet()), flat, 0,
-                intervalPath, "MedicationStatement", "dose.as(Range)", stringUtils, mapperUtils);
+                intervalPath, "MedicationStatement", "dose.as(Range)", stringUtils, mapperUtils,
+                new MappingIssueCollector(), null);
         final Range backRange = (Range) back.getData();
         // this reader fills Quantity.unit from |unit, not Quantity.code
         Assert.assertEquals(TABLET, backRange.getLow().getUnit());

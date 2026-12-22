@@ -3,6 +3,7 @@ package com.syntaric.openfhir.mapping.custommappings;
 import com.google.gson.JsonObject;
 import com.syntaric.openfhir.mapping.helpers.DataWithIndex;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
+import com.syntaric.openfhir.operations.MappingIssueCollector;
 import com.syntaric.openfhir.util.OpenFhirMapperUtils;
 import com.syntaric.openfhir.util.OpenFhirStringUtils;
 import java.util.List;
@@ -91,7 +92,7 @@ public class DosageRatioUnitsSystemTest {
         helper.setProgrammedMapping(mappingCode);
         final DataWithIndex result = new DosageCustomMappings().applyOpenEhrToFhirMapping(
                 helper, List.copyOf(flat.keySet()), flat, 0, DOSAGE + ":0", "MedicationStatement", "dose",
-                new OpenFhirStringUtils(), new OpenFhirMapperUtils());
+                new OpenFhirStringUtils(), new OpenFhirMapperUtils(), new MappingIssueCollector(), null);
         Assert.assertNotNull(mappingCode + " mapped nothing from " + flat, result);
         Assert.assertTrue(mappingCode + " gave " + result.getData(), result.getData() instanceof Ratio);
         return (Ratio) result.getData();

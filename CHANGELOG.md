@@ -72,6 +72,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   given no template check nothing against it. `DosageCustomMappings` implements only the
   `applyFhirToOpenEhrMapping` that takes a `MappingIssueCollector` and a `WebTemplate`: called without them, it
   now writes nothing and returns `false`
+- For code that extends the engine, to FHIR the same way: `ToFhirMappingEngine.mapToFhir` has one signature, which
+  takes the collector, the id seed and the request's `WebTemplate`, and `handleMappingIterations` takes the
+  `WebTemplate` too. The overloads without them are removed. `DosageCustomMappings` implements only the
+  `applyOpenEhrToFhirMapping` that takes a `MappingIssueCollector` and a `WebTemplate`: called without them, it
+  now returns `null`
 - to FHIR: resource ids are deterministic (FHIRConnect ID-Management). Exporting the same Composition again with
   the same mappings and template gives every resource the engine creates the same `id` and `fullUrl`
   (`urn:uuid:<id>`); top-level resources and resources moved out of a reference into their own entry now get an
@@ -85,6 +90,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Bundle.timestamp`, `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
+- the `ratio_to_dosage` and `ratio_to_dosage_action` mapping codes used the KDS (German) flat ids
+  `verabreichungsrate`, `verabreichungsdauer` and `dosis` for the administration rate, duration and dose (the dose
+  only to FHIR). In any other template (e.g. one naming them `administration_rate`, `administration_duration`), a
+  FHIR `rateRatio` made the whole composition fail ("Could not consume Parts"). They are now found by their archetype
+  node ids (`at0134`, `at0102`, `at0144`) in the template; a rate or duration whose element (or dosage cluster) the
+  template lacks is not written, with a warning (#190)
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently
   dropped, on every FHIR version. It is now written as a day-precision dateTime (`2020-05-14`), with no time of day
   or offset added

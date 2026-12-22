@@ -20,6 +20,7 @@ import com.syntaric.openfhir.producers.FhirContextRegistry;
 import com.syntaric.openfhir.util.*;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
 import org.hl7.fhir.instance.model.api.IAnyResource;
 import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.hl7.fhir.instance.model.api.IBaseResource;
@@ -89,24 +90,6 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
     }
 
     /**
-     * Same as {@link #mapToFhir(Map, JsonObject, Spec.Version, MappingIssueCollector)} with a
-     * {@link MappingIssueCollector#failFast() fail-fast} collector: nobody reads the issues back, so the first
-     * failed mapping is thrown as a {@link com.syntaric.openfhir.util.MappingExecutionException}.
-     */
-    public IBaseBundle mapToFhir(final Map<String, List<MappingHelper>> mappingHelpersByArchetype,
-                                 final JsonObject flatJsonObject,
-                                 final Spec.Version fhirVersion) {
-        return mapToFhir(mappingHelpersByArchetype, flatJsonObject, fhirVersion, MappingIssueCollector.failFast());
-    }
-
-    public IBaseBundle mapToFhir(final Map<String, List<MappingHelper>> mappingHelpersByArchetype,
-                                 final JsonObject flatJsonObject,
-                                 final Spec.Version fhirVersion,
-                                 final MappingIssueCollector issueCollector) {
-        return mapToFhir(mappingHelpersByArchetype, flatJsonObject, fhirVersion, issueCollector, null);
-    }
-
-    /**
      * Maps one Composition. With an {@code idSeed} (the version-less uid, or its repeat seed, see
      * {@link ResourceIds#seedOf(com.nedap.archie.rm.composition.Composition)} and
      * {@link ResourceIds#seedOfRepeat(String, int)}) each top-level resource gets a deterministic internal
@@ -117,12 +100,17 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
      * references from the seed remembered on their parent and the mapping that made them. A mapping that sets
      * {@code id} itself still wins. Without an {@code idSeed} the resources keep the ids they had before: none on
      * a top-level resource, a random one on a Bundle entry.
+     *
+     * @param webTemplate the template of this request, handed to mapping codes so they can find the elements they
+     *                    read (e.g. the dosage cluster's administration rate). Null only where no template exists,
+     *                    as in unit tests of the engine
      */
     public IBaseBundle mapToFhir(final Map<String, List<MappingHelper>> mappingHelpersByArchetype,
                                  final JsonObject flatJsonObject,
                                  final Spec.Version fhirVersion,
                                  final MappingIssueCollector issueCollector,
-                                 final String idSeed) {
+                                 final String idSeed,
+                                 final WebTemplate webTemplate) {
         final String modelPackage = fhirVersion.modelPackage();
         final IBaseBundle returningBundle = getBundle(fhirVersion);
         mappingHelpersByArchetype.forEach((archetype, mappingHelpers) -> {
@@ -152,7 +140,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                     generatedResource.setId("#" + resourceSeed);
                 }
 
-                handleMappingIterations(copiesToIterateOver, occurrence.slice(), fhirVersion, issueCollector);
+                handleMappingIterations(copiesToIterateOver, occurrence.slice(), fhirVersion, issueCollector,
+                        webTemplate);
 
                 if (generatedResource instanceof IBaseBundle bundle) {
                     seedBundleEntries(bundle, resourceSeed, deterministic, fhirVersion);
@@ -263,11 +252,16 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
      * reported through {@link #reportMappingFailure} — recorded as an {@code error} issue naming the mapping, or
      * thrown as a {@link MappingExecutionException} when the collector is fail-fast — and the loop moves on to the
      * next helper, so one broken mapping does not lose the rest of the resource.
+     *
+     * @param webTemplate the template of this request, handed to mapping codes. Null only where no template exists,
+     *                    as in unit tests of the engine: mapping codes then fall back to what they assume without one
+     *                    (e.g. the dosage mapping codes look for the KDS flat ids).
      */
     public void handleMappingIterations(final List<MappingHelper> helpers,
                                         final JsonObject jsonObject,
                                         final Spec.Version fhirVersion,
-                                        final MappingIssueCollector issueCollector) {
+                                        final MappingIssueCollector issueCollector,
+                                        final WebTemplate webTemplate) {
         for (final MappingHelper mappingHelper : helpers) {
             if (mappingHelper.isOpenEhrPathUnresolved()) {
                 // the openEHR path is not in the template (reported when the helpers were constructed)
@@ -275,7 +269,7 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
             }
             final MappingTimer mappingTimer = MappingTimer.start();
             try {
-                handleMappingIteration(mappingHelper, jsonObject, fhirVersion, issueCollector);
+                handleMappingIteration(mappingHelper, jsonObject, fhirVersion, issueCollector, webTemplate);
             } catch (final MappingExecutionException e) {
                 // a nested loop already reported this with the innermost (most specific) context
                 throw e;
@@ -292,7 +286,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
     private void handleMappingIteration(final MappingHelper mappingHelper,
                                         final JsonObject jsonObject,
                                         final Spec.Version fhirVersion,
-                                        final MappingIssueCollector issueCollector) {
+                                        final MappingIssueCollector issueCollector,
+                                        final WebTemplate webTemplate) {
         final JsonObject relevantJsonObject = getRelevantJsonObject(jsonObject,
                 mappingHelper.getPreprocessorOpenEhrCondition(),
                 mappingHelper);
@@ -308,7 +303,7 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
         final List<DataWithIndex> extractedData;
         if (StringUtils.isNotEmpty(mappingHelper.getProgrammedMapping())) {
             detectTypeForProgrammedMapping(mappingHelper, relevantJsonObject);
-            extractedData = invokeProgrammedMapping(mappingHelper, relevantJsonObject, issueCollector);
+            extractedData = invokeProgrammedMapping(mappingHelper, relevantJsonObject, issueCollector, webTemplate);
         } else {
             extractedData = openEhrFlatPathDataExtractor.extract(mappingHelper,
                     relevantJsonObject);
@@ -319,12 +314,12 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
         }
 
         if (isChildrenOnlyIteration(mappingHelper, extractedData)) {
-            handleChildrenOnlyIteration(mappingHelper, relevantJsonObject, fhirVersion, issueCollector);
+            handleChildrenOnlyIteration(mappingHelper, relevantJsonObject, fhirVersion, issueCollector, webTemplate);
         } else if (mappingHelper.getManualFhirValue() != null) {
             handleHardcodedIteration(mappingHelper, fhirVersion.modelPackage());
         } else {
             handleExtractedDataIteration(mappingHelper, extractedData, relevantJsonObject, fhirVersion,
-                    issueCollector);
+                    issueCollector, webTemplate);
         }
     }
 
@@ -372,7 +367,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
 
     private List<DataWithIndex> invokeProgrammedMapping(final MappingHelper mappingHelper,
                                                         final JsonObject relevantJsonObject,
-                                                        final MappingIssueCollector issueCollector) {
+                                                        final MappingIssueCollector issueCollector,
+                                                        final WebTemplate webTemplate) {
         CustomMapping customMapping = customMappingRegistry.find(mappingHelper.getProgrammedMapping()).orElse(null);
         if (customMapping == null) {
             log.warn("No CustomMapping found for mapping code: {}", mappingHelper.getProgrammedMapping());
@@ -393,7 +389,9 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                         mappingHelper.getGeneratingResourceType(),
                         mappingHelper.getFhir(),
                         openFhirStringUtils,
-                        openFhirMapperUtils
+                        openFhirMapperUtils,
+                        issueCollector,
+                        webTemplate
                 );
                 return fallback == null ? new ArrayList<>() : new ArrayList<>(List.of(fallback));
             } else {
@@ -407,7 +405,9 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                         mappingHelper.getGeneratingResourceType(),
                         mappingHelper.getFhir(),
                         openFhirStringUtils,
-                        openFhirMapperUtils
+                        openFhirMapperUtils,
+                        issueCollector,
+                        webTemplate
                 );
                 return programmedExtracted == null ? Collections.emptyList() : List.of(programmedExtracted);
             }
@@ -437,7 +437,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
     private void handleChildrenOnlyIteration(final MappingHelper mappingHelper,
                                              final JsonObject relevantJsonObject,
                                              final Spec.Version fhirVersion,
-                                             final MappingIssueCollector issueCollector) {
+                                             final MappingIssueCollector issueCollector,
+                                             final WebTemplate webTemplate) {
         final String fullOpenEhrFlatPath = mappingHelper.getFullOpenEhrFlatPath();
         final List<JsonObject> jsonObjects = splitByHierarchy(relevantJsonObject, fullOpenEhrFlatPath);
         for (final JsonObject object : jsonObjects) {
@@ -449,7 +450,7 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
             if (mappingHelper.getManualFhirValue() != null) {
                 handleHardcodedMapping(mappingHelper, newRoot);
             }
-            propagateToChildrenAndRecurse(mappingHelper, newRoot, object, fhirVersion, issueCollector);
+            propagateToChildrenAndRecurse(mappingHelper, newRoot, object, fhirVersion, issueCollector, webTemplate);
         }
     }
 
@@ -502,7 +503,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                                               final List<DataWithIndex> extractedData,
                                               final JsonObject relevantJsonObject,
                                               final Spec.Version fhirVersion,
-                                              final MappingIssueCollector issueCollector) {
+                                              final MappingIssueCollector issueCollector,
+                                              final WebTemplate webTemplate) {
         final List<DataWithIndex> modifiableList = new ArrayList<>(extractedData);
         sortByLastIndex(modifiableList);
 
@@ -517,12 +519,12 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
             toFhirNullFlavour.handleNullFlavour(mappingHelper, instantiated, List.of(extractedDataPoint),
                     relevantJsonObject, fhirVersion.modelPackage());
             propagateToChildrenAndRecurse(mappingHelper, instantiated, relevantJsonObject, fhirVersion,
-                    issueCollector);
+                    issueCollector, webTemplate);
         }
 
         if (modifiableList.isEmpty() && !mappingHelper.getChildren().isEmpty()) {
             propagateToChildrenAndRecurse(mappingHelper, mappingHelper.getGeneratingFhirRoot(), relevantJsonObject,
-                    fhirVersion, issueCollector);
+                    fhirVersion, issueCollector, webTemplate);
         }
     }
 
@@ -555,7 +557,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                                                final Object newRoot,
                                                final JsonObject jsonObject,
                                                final Spec.Version fhirVersion,
-                                               final MappingIssueCollector issueCollector) {
+                                               final MappingIssueCollector issueCollector,
+                                               final WebTemplate webTemplate) {
         if (mappingHelper.getChildren().isEmpty()) {
             return;
         }
@@ -566,7 +569,7 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
             child.setGeneratingFhirRoot(newRoot);
             child.setGeneratingFhirResource(mappingHelper.getGeneratingFhirResource());
         });
-        handleMappingIterations(mappingHelper.getChildren(), jsonObject, fhirVersion, issueCollector);
+        handleMappingIterations(mappingHelper.getChildren(), jsonObject, fhirVersion, issueCollector, webTemplate);
     }
 
     /**
