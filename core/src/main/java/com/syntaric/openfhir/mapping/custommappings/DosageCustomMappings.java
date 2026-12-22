@@ -1499,6 +1499,11 @@ public class DosageCustomMappings extends CustomMapping {
      * not UCUM.
      */
     private static BigDecimal ucumFactor(final String from, final String to) {
+        // UCUM ignores annotations ({puff} = {tbl}) and defines arbitrary units by a fixed factor ([drp] = 1/20 mL):
+        // converting those would invent a dose, so they convert to nothing
+        if (from.contains("{") || from.contains("[") || to.contains("{") || to.contains("[")) {
+            return null;
+        }
         try {
             if (!Ucum.SERVICE.isComparable(from, to)) {
                 return null;
