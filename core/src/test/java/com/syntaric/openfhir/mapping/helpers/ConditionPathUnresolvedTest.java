@@ -54,6 +54,18 @@ public class ConditionPathUnresolvedTest {
     }
 
     @Test
+    public void conditionAttributeWithLeadingSlash_isJoinedToTheRootWithASingleSlash() {
+        // a targetRoot written with a trailing '/' and a targetAttribute with a leading one
+        final MappingHelper helper = helpers(condition("$archetype/data[at0002]/events[at0003]/", "/items[at0004]"),
+                                             null).get(0);
+
+        Assert.assertEquals(List.of("Mapping 'weight' of model mapper 'OBSERVATION.body_weight.v2': openEHR condition "
+                                            + "path '" + EVENT + "/items[at0004]' does not exist in the template "
+                                            + "('items[at0004]' not found); the condition is evaluated without it."),
+                            helper.getConstructionIssues());
+    }
+
+    @Test
     public void conditionRootNotInTemplate_skipsTheMapping() {
         final MappingHelper helper = helpers(condition("$archetype/events[at0003]", "data[at0001]/items[at0004]"),
                                              null).get(0);
@@ -73,16 +85,6 @@ public class ConditionPathUnresolvedTest {
         Assert.assertNull(helper.getConstructionIssues());
         Assert.assertEquals(List.of("weight"),
                             helper.getOpenEhrConditions().get(0).getTargetAttributesFlatPath());
-    }
-
-    @Test
-    public void conditionJoin_trailingAndLeadingSlash_isASingleSlash() {
-        // targetRoot + "/" + targetAttribute: a '/' on either side does not make it '//'
-        final Condition amended = helpersCreator.amendCondition(
-                condition(EVENT + "/", "/data[at0001]/items[at0004]"), null, ARCHETYPE, null, null, false, null,
-                webTemplate);
-
-        Assert.assertEquals(List.of("weight"), amended.getTargetAttributesFlatPath());
     }
 
     @Test

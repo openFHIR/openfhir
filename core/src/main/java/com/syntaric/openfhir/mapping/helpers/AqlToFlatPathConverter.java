@@ -47,9 +47,6 @@ public class AqlToFlatPathConverter {
 
     }
 
-    /** The step {@link #splitPath} returns for an empty step ({@code //}); it addresses no node. */
-    static final String DOUBLE_SLASH = "//";
-
     private final OpenFhirStringUtils openFhirStringUtils;
 
     /**
@@ -62,11 +59,8 @@ public class AqlToFlatPathConverter {
         if (pinned != null) {
             return pinned;
         }
-        // a pipe no data value type has (|function of a participation) is passed on as written, after the node;
-        // a path with '//' is converted as written, which reports it
-        final RmAttributePins.PathPipe pathPipe = containsDoubleSlash(mappingHelper.getFullOpenEhrPath())
-                ? null
-                : RmAttributePins.pathPipe(mappingHelper.getFullOpenEhrPath());
+        // a pipe no data value type has (|function of a participation) is passed on as written, after the node
+        final RmAttributePins.PathPipe pathPipe = RmAttributePins.pathPipe(mappingHelper.getFullOpenEhrPath());
         final Result result = convert(pathPipe == null ? mappingHelper.getFullOpenEhrPath() : pathPipe.path(),
                                       webTemplate);
         final String flatPath = result.flatPath();
@@ -140,8 +134,7 @@ public class AqlToFlatPathConverter {
      * {@link AttributeResult#unresolvedSegment()}.
      */
     AttributeResult resolveAttribute(final String path, final String preferredType, final WebTemplate webTemplate) {
-        // splitting off the attribute would turn a '//' before it into a trailing '/'; the path is an ordinary one
-        if (webTemplate == null || containsDoubleSlash(path)) {
+        if (webTemplate == null) {
             return null;
         }
         for (final RmAttributePins.Pin pin : RmAttributePins.parse(path)) {
@@ -295,8 +288,7 @@ public class AqlToFlatPathConverter {
         // It is not in the web-template tree — the tree's direct children already represent archetypes.
         final int firstSlash = aqlPath.indexOf("/");
         final String archetypeId = firstSlash < 0 ? aqlPath : aqlPath.substring(0, firstSlash);
-        // split from the slash on, so a '//' right after the archetype id is seen too
-        final String[] segments = firstSlash < 0 ? new String[0] : splitPath(aqlPath.substring(firstSlash));
+        final String[] segments = firstSlash < 0 ? new String[0] : splitPath(aqlPath.substring(firstSlash + 1));
 
         final WebTemplateNode tree = webTemplate.getTree();
         final StringJoiner flat = new StringJoiner("/");
@@ -364,19 +356,7 @@ public class AqlToFlatPathConverter {
                 walkResult.availableCodings(), walkResult.unresolvedSegment(), walkResult.node());
     }
 
-    /**
-     * Whether {@code path} has an empty step: two {@code /} in a row outside a predicate. FHIRConnect openEHR paths
-     * are child steps separated by a single {@code /}; {@code //} is no step (see {@link #splitPath}).
-     */
-    public static boolean containsDoubleSlash(final String path) {
-        return Arrays.asList(splitPath(path)).contains(DOUBLE_SLASH);
-    }
-
-    /**
-     * The steps of an openEHR path, split on the {@code /} outside predicates. A leading (or trailing) {@code /}
-     * adds no step; an empty step between two {@code /} is returned as {@link #DOUBLE_SLASH}, which no node matches.
-     */
-    static String[] splitPath(final String path) {
+    String[] splitPath(final String path) {
 
         final List<String> result = new ArrayList<>();
 
@@ -386,7 +366,6 @@ public class AqlToFlatPathConverter {
 
         final StringBuilder current = new StringBuilder();
         int bracketDepth = 0;
-        boolean afterSlash = false;
 
         for (int i = 0; i < path.length(); i++) {
 
@@ -403,16 +382,11 @@ public class AqlToFlatPathConverter {
                 if (!current.isEmpty()) {
                     result.add(current.toString());
                     current.setLength(0);
-                } else if (afterSlash) {
-                    result.add(DOUBLE_SLASH);
                 }
-                afterSlash = true;
-                continue;
 
             } else {
                 current.append(c);
             }
-            afterSlash = false;
         }
 
         if (!current.isEmpty()) {
@@ -447,11 +421,6 @@ public class AqlToFlatPathConverter {
 
             if (StringUtils.isEmpty(rawSegment)) {
                 continue;
-            }
-
-            if (DOUBLE_SLASH.equals(rawSegment)) {
-                // an empty step addresses no node; '//' is not read as '/'
-                return new WalkSegmentsResult(null, Collections.emptyList(), null, DOUBLE_SLASH, null);
             }
 
             if (segment.startsWith("_")) {

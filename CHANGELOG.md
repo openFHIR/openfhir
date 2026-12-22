@@ -74,13 +74,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
     `not empty` and `one of` do not
   - a `targetRoot` the template doesn't have skips the mapping the condition guards (for a preprocessor condition,
     every mapping of the model mapper), with a warning like the one above
-- `//` in an openEHR path is no longer read as `/`. A model mapper is rejected on upload when `//` (outside a
-  predicate) appears in an `openehr` path, an openEHR condition's `targetRoot`/`targetAttribute(s)`, a manual
-  `openehr` path or a preprocessor hierarchy path. One already stored is reported as unresolved. A relative path
-  that starts with a single `/` (`/items[at0003]`, `$reference/items[...]`) is still joined to its parent with one
-  `/`, as is a parent that ends with one
 
 ### Fixed
+- A relative openEHR path written with a leading `/` (`/items[...]`, `$reference/items[...]`), or a parent or
+  condition `targetRoot` ending in `/`, is joined to its parent with a single `/`. The full path, as used in
+  generated AQL and in warnings, no longer contains `//`
 - to FHIR: a `DV_DATE` mapped to a FHIR `dateTime` element (`onsetDateTime`, `effectiveDateTime`, ...) was silently
   dropped, on every FHIR version. It is now written as a day-precision dateTime (`2020-05-14`), with no time of day
   or offset added

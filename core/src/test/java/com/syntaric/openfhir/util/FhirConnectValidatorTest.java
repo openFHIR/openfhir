@@ -82,64 +82,6 @@ class FhirConnectValidatorTest {
         Assert.assertEquals("Cyclic context reference: a.context -> b.context -> a.context", errors.get(0));
     }
 
-    @Test
-    void doubleSlashInOpenEhrPath_isRejected() throws IOException {
-        final FhirConnectModel model = OpenFhirTestUtility.getYaml().readValue(
-                "grammar: FHIRConnect/v1.0.0\n"
-                        + "type: model\n"
-                        + "metadata:\n"
-                        + "  name: OBSERVATION.body_weight.v2\n"
-                        + "  version: 0.0.1-alpha\n"
-                        + "spec:\n"
-                        + "  system: FHIR\n"
-                        + "  version: R4\n"
-                        + "  openEhrConfig:\n"
-                        + "    archetype: openEHR-EHR-OBSERVATION.body_weight.v2\n"
-                        + "  fhirConfig:\n"
-                        + "    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation\n"
-                        + "mappings:\n"
-                        + "  - name: \"event\"\n"
-                        + "    with:\n"
-                        + "      fhir: \"$resource\"\n"
-                        + "      openehr: \"$archetype/data[at0002]//events[at0003]\"\n"
-                        + "    followedBy:\n"
-                        + "      mappings:\n"
-                        + "        - name: \"weight\"\n"
-                        + "          with:\n"
-                        + "            fhir: \"value\"\n"
-                        + "            openehr: \"data[at0001]//items[at0004]\"\n"
-                        + "          openehrCondition:\n"
-                        + "            targetRoot: \"$archetype//data[at0002]\"\n"
-                        + "            targetAttribute: \"items[at0004]//value\"\n"
-                        + "            operator: \"not empty\"\n"
-                        + "        - name: \"time\"\n"
-                        + "          with:\n"
-                        + "            fhir: \"effective\"\n"
-                        + "            openehr: \"/time\"\n",
-                FhirConnectModel.class);
-
-        final List<String> errors = new FhirConnectValidator().validateFhirConnectModel(model);
-
-        Assert.assertEquals(List.of(
-                "Mapping 'event': openEHR path '$archetype/data[at0002]//events[at0003]' contains '//'; "
-                        + "the steps of an openEHR path are separated by a single '/'.",
-                "Mapping 'weight': openEHR path 'data[at0001]//items[at0004]' contains '//'; "
-                        + "the steps of an openEHR path are separated by a single '/'.",
-                "Mapping 'weight': openEHR path '$archetype//data[at0002]' contains '//'; "
-                        + "the steps of an openEHR path are separated by a single '/'.",
-                "Mapping 'weight': openEHR path 'items[at0004]//value' contains '//'; "
-                        + "the steps of an openEHR path are separated by a single '/'."), errors);
-    }
-
-    @Test
-    void doubleSlashInsidePredicate_isAccepted() throws IOException {
-        final FhirConnectModel model = modelWith("");
-        model.getMappings().get(0).getWith()
-                .setOpenehr("$composition/content[openEHR-EHR-SECTION.adhoc.v1 and name/value='http://x.org/a']");
-
-        Assert.assertTrue(new FhirConnectValidator().validateFhirConnectModel(model).isEmpty());
-    }
-
     private FhirConnectModel modelWith(final String slot) throws IOException {
         return OpenFhirTestUtility.getYaml().readValue(
                 "grammar: FHIRConnect/v1.0.0\n"

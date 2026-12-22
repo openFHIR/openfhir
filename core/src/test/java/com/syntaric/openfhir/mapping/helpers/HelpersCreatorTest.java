@@ -477,7 +477,7 @@ public class HelpersCreatorTest {
 
     /**
      * A followedBy path written with a leading '/' ({@code /items[at0004]}, or {@code $reference/items[...]}) is
-     * relative to its parent just as one without: it is joined with a single '/', since '//' is not a path step.
+     * relative to its parent just as one without: it is joined with a single '/'.
      */
     @Test
     public void createHelpers_childPathWithLeadingSlash_isJoinedWithASingleSlash() {

@@ -850,9 +850,9 @@ public class HelpersCreator {
     }
 
     /**
-     * {@code parent + "/" + child} with a single '/' between them: a parent written with a trailing '/' or a
-     * relative path written with a leading one ({@code /items[...]}, {@code $reference/items[...]}) does not make a
-     * '//', which is no openEHR path step.
+     * {@code parent + "/" + child} with a single '/' between them, so a parent written with a trailing '/' or a
+     * relative path written with a leading one ({@code /items[...]}, {@code $reference/items[...]}) does not put a
+     * '//' into the full openEHR path.
      */
     static String joinOpenEhrPath(final String parent, final String child) {
         return StringUtils.removeEnd(parent, "/") + "/" + StringUtils.removeStart(child, "/");

@@ -231,28 +231,6 @@ public class AqlToFlatPathConverterTest {
     }
 
     @Test
-    public void doubleSlash_isUnresolved() {
-        final WebTemplate wt = loadWebTemplate("/growth_chart/Growth chart.opt");
-
-        // '//' is not an openEHR path step; it is not read as '/'
-        final Result result = converter.convert(
-                "openEHR-EHR-OBSERVATION.body_weight.v2/data[at0002]//events[at0003]/time", wt);
-
-        Assert.assertFalse(result.valid());
-        Assert.assertEquals("//", result.unresolvedSegment());
-        Assert.assertNull(result.rmType());
-    }
-
-    @Test
-    public void doubleSlash_insidePredicate_isNotAStep() {
-        Assert.assertArrayEquals(new String[]{"items[at0001 and name/value='http://example.org/x']", "value"},
-                                 AqlToFlatPathConverter.splitPath(
-                                         "items[at0001 and name/value='http://example.org/x']/value"));
-        Assert.assertFalse(AqlToFlatPathConverter.containsDoubleSlash(
-                "items[at0001 and name/value='http://example.org/x']/value"));
-    }
-
-    @Test
     public void ips_segmentNotUnderParent_isUnresolved() {
         final WebTemplate wt = loadWebTemplate("/ips/International Patient Summary.opt");
 
