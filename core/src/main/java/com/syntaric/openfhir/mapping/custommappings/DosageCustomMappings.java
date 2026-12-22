@@ -85,18 +85,6 @@ public class DosageCustomMappings extends CustomMapping {
                                              final JsonObject flat,
                                              final OpenEhrPopulator populator,
                                              final OpenFhirMapperUtils mapperUtils,
-                                             final OpenFhirStringUtils stringUtils) {
-        return applyFhirToOpenEhrMapping(mappingHelper, fhirValue, possibleRmTypes, flat, populator, mapperUtils,
-                stringUtils, new MappingIssueCollector(), null);
-    }
-
-    @Override
-    public boolean applyFhirToOpenEhrMapping(final MappingHelper mappingHelper,
-                                             final IBase fhirValue,
-                                             final List<String> possibleRmTypes,
-                                             final JsonObject flat,
-                                             final OpenEhrPopulator populator,
-                                             final OpenFhirMapperUtils mapperUtils,
                                              final OpenFhirStringUtils stringUtils,
                                              final MappingIssueCollector issueCollector,
                                              final WebTemplate webTemplate) {
