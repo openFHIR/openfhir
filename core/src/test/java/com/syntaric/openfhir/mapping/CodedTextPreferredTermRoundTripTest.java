@@ -16,7 +16,6 @@ import org.ehrbase.openehr.sdk.webtemplate.parser.OPTParser;
 import org.hl7.fhir.instance.model.api.IAnyResource;
 import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.junit.Assert;
-import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -26,9 +25,6 @@ import org.junit.runners.Parameterized;
  * {@code text} with {@code value}; a Coding's {@code display} pairs with {@code value} (spec, DV_CODED_TEXT). To openEHR
  * the engine writes the preferred term, in a composition only, as the flat format has none for a DV_CODED_TEXT. To FHIR
  * it does not read it: {@code coding.display} stays the value.
- *
- * <p>FHIR to openEHR is not run on R5: the engine cannot evaluate FHIRPath on R5 here, as the R5 core package
- * ({@code hl7.fhir.r5.core}) is not on the classpath (HAPI-1758). openEHR to FHIR is, from a flat composition.
  */
 @RunWith(Parameterized.class)
 public class CodedTextPreferredTermRoundTripTest extends GenericTest {
@@ -81,7 +77,6 @@ public class CodedTextPreferredTermRoundTripTest extends GenericTest {
     }
 
     private Composition toComposition() {
-        Assume.assumeFalse("FHIRPath is not available on R5, see the class comment", version == Spec.Version.R5);
         return toOpenEhr.fhirToCompositionRm(context, input(), webTemplate);
     }
 
@@ -124,7 +119,6 @@ public class CodedTextPreferredTermRoundTripTest extends GenericTest {
     /** The flat format has no input for the preferred term of a DV_CODED_TEXT, and the flat result has none. */
     @Test
     public void flatOutputCarriesNoPreferredTermKey() {
-        Assume.assumeFalse("FHIRPath is not available on R5, see the class comment", version == Spec.Version.R5);
         final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, input(), webTemplate);
 
         Assert.assertEquals(METHOD_TEXT, flat.get(METHOD_FLAT + "|value").getAsString());

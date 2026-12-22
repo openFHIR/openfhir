@@ -22,6 +22,18 @@ mappings:
 
   # Coding: display <-> value.
   - name: "cuffSize"
+    unidirectional: "fhir->openehr"
     with:
       fhir: "$resource.bodySite.coding"
       openehr: "$archetype/protocol[at0011]/items[at0013]"
+
+  # The fhirCondition makes the to-FHIR direction need the version's FHIRPath engine too (#189).
+  - name: "cuffSizeToFhir"
+    unidirectional: "openehr->fhir"
+    with:
+      fhir: "$resource.bodySite.coding"
+      openehr: "$archetype/protocol[at0011]/items[at0013]"
+    fhirCondition:
+      targetRoot: "$resource.bodySite"
+      targetAttribute: "coding"
+      operator: "not empty"

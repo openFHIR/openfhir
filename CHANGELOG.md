@@ -144,6 +144,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   display-only one, and for a party with a logical `identifier` that identifier as `|id`
 - to openEHR: a SNOMED `Coding.version` that names only the edition (`http://snomed.info/sct/900000000000207008`,
   no `/version/<date>`) was garbled in the terminology id (`nomed.info/sct/…`). It is now kept whole
+- FHIRPath could not be evaluated on R5 (`HAPI-1758: Unable to find classpath resource`), which failed every R5 to
+  openEHR mapping in the engine, and openEHR to R5 for a mapping with a `fhirCondition`. The R5 core package is now
+  included, which makes the engine about 24 MB larger; it is loaded on a node's first R5 mapping, which is therefore
+  slower. `$toopenehr` still accepts only R4 input, see #188 (#189)
 
 ### Security
 - added `SECURITY.md`: how to report a vulnerability, the supported versions and the release policy. From 3.1.0 on,

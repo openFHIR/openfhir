@@ -169,6 +169,11 @@
             <groupId>ca.uhn.hapi.fhir</groupId>
             <artifactId>hapi-fhir-validation-resources-r4</artifactId>
         </dependency>
+        <!-- hl7.fhir.r5.core package, which HAPI loads from the classpath to evaluate FHIRPath on R5 -->
+        <dependency>
+            <groupId>ca.uhn.hapi.fhir</groupId>
+            <artifactId>hapi-fhir-validation-resources-r5</artifactId>
+        </dependency>
         <!-- FhirInstanceValidator, for tests that validate produced resources against an IG package -->
         <dependency>
             <groupId>ca.uhn.hapi.fhir</groupId>
