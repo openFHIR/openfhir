@@ -150,6 +150,7 @@ public class DosageCustomMappings extends CustomMapping {
             // If we previously mapped a single quantity, clear it to avoid conflicts.
             flat.remove(openEhrPath + "|magnitude");
             flat.remove(openEhrPath + "|unit");
+            flat.remove(openEhrPath + "|units_system");
             flat.remove(openEhrPath + "|code");
             flat.remove(openEhrPath + "|value");
             String intervalPath = toIntervalOfQuantityPath(openEhrPath);
@@ -825,7 +826,7 @@ public class DosageCustomMappings extends CustomMapping {
         numerator.setValue(numeratorValue);
         numerator.setUnit(numeratorSource.getUnit());
         numerator.setCode(numeratorSource.getCode());
-        numerator.setSystem("http://unitsofmeasure.org");
+        numerator.setSystem(numeratorSource.hasSystem() ? numeratorSource.getSystem() : "http://unitsofmeasure.org");
 
         Quantity denominator = new Quantity();
         String denomUnit = unitToCode(parts.unit);
@@ -854,6 +855,7 @@ public class DosageCustomMappings extends CustomMapping {
                     quantity.setUnit(unit);
                     quantity.setCode(unit);
                 }
+                setUnitsSystem(quantity, readers, valueHolder, siblingOfMagnitude(magPath, "units_system"));
                 setUcumSystemIfPresent(quantity);
                 return quantity;
             }
@@ -886,6 +888,7 @@ public class DosageCustomMappings extends CustomMapping {
         } else if (StringUtils.isNotBlank(unit)) {
             quantity.setCode(unit);
         }
+        setUnitsSystem(quantity, readers, valueHolder, siblingOfMagnitude(magPath, "units_system"));
         setUcumSystemIfPresent(quantity);
         return quantity;
     }
@@ -1198,10 +1201,36 @@ public class DosageCustomMappings extends CustomMapping {
         }
 
         if (populated) {
+            setUnitsSystem(q, readers, valueHolder, magnitudePath != null
+                    ? siblingOfMagnitude(magnitudePath, "units_system")
+                    : find(joinedValues, prefix + "units_system"));
             setUcumSystemIfPresent(q);
             return q;
         }
         return null;
+    }
+
+    /**
+     * A DV_QUANTITY's units_system is the Quantity's system; without one, {@link #setUcumSystemIfPresent}
+     * supplies the UCUM openEHR assumes.
+     */
+    private void setUnitsSystem(final Quantity quantity, final FhirValueReaders readers,
+                                final JsonObject valueHolder, final String unitsSystemPath) {
+        if (quantity == null || unitsSystemPath == null) {
+            return;
+        }
+        final String unitsSystem = readers.get(valueHolder, unitsSystemPath);
+        if (StringUtils.isNotBlank(unitsSystem)) {
+            quantity.setSystem(unitsSystem);
+        }
+    }
+
+    /**
+     * The key of another attribute of the DV_QUANTITY a {@code |magnitude} key belongs to. An optional attribute is
+     * read from there rather than searched for by suffix, which could find it on another occurrence.
+     */
+    private static String siblingOfMagnitude(final String magnitudePath, final String attribute) {
+        return magnitudePath.substring(0, magnitudePath.length() - "magnitude".length()) + attribute;
     }
 
     private void setUcumSystemIfPresent(Quantity quantity) {

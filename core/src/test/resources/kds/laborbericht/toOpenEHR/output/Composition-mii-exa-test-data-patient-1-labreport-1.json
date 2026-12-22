@@ -431,6 +431,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "/nL",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 17.0
                       },
                       "archetype_node_id": "at0001"
@@ -580,6 +581,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "/pL",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 5.0
                       },
                       "archetype_node_id": "at0001"
@@ -729,6 +731,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "%",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 45.0
                       },
                       "archetype_node_id": "at0001"
@@ -878,6 +881,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "g/dL",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 45.0
                       },
                       "archetype_node_id": "at0001"
@@ -1027,6 +1031,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "/nL",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 355.0
                       },
                       "archetype_node_id": "at0001"

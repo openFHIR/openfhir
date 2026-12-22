@@ -302,6 +302,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "ml/h",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 150.0
                       },
                       "archetype_node_id": "at0134"
