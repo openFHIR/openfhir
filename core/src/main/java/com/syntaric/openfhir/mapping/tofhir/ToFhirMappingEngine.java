@@ -1,5 +1,6 @@
 package com.syntaric.openfhir.mapping.tofhir;
 
+import ca.uhn.fhir.util.BundleUtil;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.syntaric.openfhir.fc.FhirConnectConst;
@@ -22,6 +23,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
 import org.hl7.fhir.instance.model.api.IAnyResource;
 import org.hl7.fhir.instance.model.api.IBaseBundle;
+import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.StringType;
@@ -30,6 +32,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -51,6 +55,7 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
     final private OpenFhirMapperUtils openFhirMapperUtils;
     final private MappingMetricsLogger metricsLogger;
     final private ToFhirNullFlavour toFhirNullFlavour;
+    final private FhirContextRegistry fhirContextRegistry;
 
     /**
      * Flat-path leaf openEHR uses for a DV_INTERVAL value, e.g.
@@ -81,6 +86,7 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
         this.openFhirMapperUtils = openFhirMapperUtils;
         this.metricsLogger = metricsLogger;
         this.toFhirNullFlavour = toFhirNullFlavour;
+        this.fhirContextRegistry = fhirContextRegistry;
     }
 
     /**
@@ -95,18 +101,30 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
     }
 
     /**
-     * Same as {@link #mapToFhir(Map, JsonObject, Spec.Version, MappingIssueCollector, WebTemplate)} without a
-     * template: mapping codes get none, so they fall back to what they assume without one (e.g. the dosage mapping
-     * codes look for the KDS flat ids).
+     * Same as {@link #mapToFhir(Map, JsonObject, Spec.Version, MappingIssueCollector, String, WebTemplate)} without
+     * an id seed and without a template: resources keep the ids they had before deterministic ids, and mapping codes
+     * get no template, so they fall back to what they assume without one (e.g. the dosage mapping codes look for the
+     * KDS flat ids).
      */
     public IBaseBundle mapToFhir(final Map<String, List<MappingHelper>> mappingHelpersByArchetype,
                                  final JsonObject flatJsonObject,
                                  final Spec.Version fhirVersion,
                                  final MappingIssueCollector issueCollector) {
-        return mapToFhir(mappingHelpersByArchetype, flatJsonObject, fhirVersion, issueCollector, null);
+        return mapToFhir(mappingHelpersByArchetype, flatJsonObject, fhirVersion, issueCollector, null, null);
     }
 
     /**
+     * Maps one Composition. With an {@code idSeed} (the version-less uid, or its repeat seed, see
+     * {@link ResourceIds#seedOf(com.nedap.archie.rm.composition.Composition)} and
+     * {@link ResourceIds#seedOfRepeat(String, int)}) each top-level resource gets a deterministic internal
+     * {@code #<uuid>} id, derived from the seed, the flat path of the occurrence it was built from and the names of
+     * the model mappers that build it, and each entry of a Bundle-rooted mapping one derived from the Bundle's, the
+     * mapping that made the entry and the entry's position among that mapping's entries. The post-processor turns
+     * those into the entry's id and {@code fullUrl}, and derives the ids of the resources it moves out of
+     * references from the seed remembered on their parent and the mapping that made them. A mapping that sets
+     * {@code id} itself still wins. Without an {@code idSeed} the resources keep the ids they had before: none on
+     * a top-level resource, a random one on a Bundle entry.
+     *
      * @param webTemplate the template of this request, handed to mapping codes so they can find the elements they
      *                    read (e.g. the dosage cluster's administration rate); null when not known
      */
@@ -114,16 +132,17 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                                  final JsonObject flatJsonObject,
                                  final Spec.Version fhirVersion,
                                  final MappingIssueCollector issueCollector,
+                                 final String idSeed,
                                  final WebTemplate webTemplate) {
         final String modelPackage = fhirVersion.modelPackage();
         final IBaseBundle returningBundle = getBundle(fhirVersion);
         mappingHelpersByArchetype.forEach((archetype, mappingHelpers) -> {
             final MappingTimer archetypeTimer = MappingTimer.start();
 
-            final List<JsonObject> splitForEachResource = splitByHierarchy(flatJsonObject, mappingHelpers.get(0)
-                    .getOpenEhrHierarchySplitFlatPath());
+            final List<Occurrence> splitForEachResource = occurrencesByHierarchy(flatJsonObject,
+                    mappingHelpers.get(0).getOpenEhrHierarchySplitFlatPath());
 
-            for (final JsonObject jsonObject : splitForEachResource) {
+            for (final Occurrence occurrence : splitForEachResource) {
                 // we need to clone MappingHelpers because we're adding things on them as we go
 
                 final List<MappingHelper> copiesToIterateOver = mappingHelpers.stream().map(MappingHelper::clone)
@@ -134,13 +153,66 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                 copiesToIterateOver.forEach(helper -> helper.setGeneratingFhirResource(generatedResource));
                 addBundleEntry(returningBundle, generatedResource, fhirVersion);
 
-                handleMappingIterations(copiesToIterateOver, jsonObject, fhirVersion, issueCollector, webTemplate);
+                final boolean deterministic = idSeed != null;
+                final String resourceSeed = deterministic
+                        ? ResourceIds.ofTopLevelResource(idSeed, occurrence.path(), modelMapperNames(mappingHelpers))
+                        : ResourceIds.randomSeed();
+                ResourceIds.setSeed(generatedResource, resourceSeed);
+                if (deterministic && generatedResource != null && !(generatedResource instanceof IBaseBundle)) {
+                    // set before the mappings run, so that a mapping setting the id explicitly overrides it
+                    generatedResource.setId("#" + resourceSeed);
+                }
+
+                handleMappingIterations(copiesToIterateOver, occurrence.slice(), fhirVersion, issueCollector,
+                        webTemplate);
+
+                if (generatedResource instanceof IBaseBundle bundle) {
+                    seedBundleEntries(bundle, resourceSeed, deterministic, fhirVersion);
+                }
             }
 
             metricsLogger.record("mapToFhir.archetype", "archetype=" + archetype, archetypeTimer.elapsedMs());
         });
 
         return returningBundle;
+    }
+
+    /**
+     * The names of the model mappers that build one top-level resource, sorted. Not the key the helpers are
+     * grouped by: that is the context's start as it stands on the context, which the first request for a template
+     * resolves from a mapper name to its archetype and later requests keep as written.
+     */
+    private static List<String> modelMapperNames(final List<MappingHelper> mappingHelpers) {
+        return mappingHelpers.stream()
+                .map(helper -> helper.getModelMetadataName() == null ? helper.getArchetype()
+                        : helper.getModelMetadataName())
+                .distinct()
+                .sorted(Comparator.nullsFirst(Comparator.naturalOrder()))
+                .toList();
+    }
+
+    /**
+     * A Bundle mapper's entries are instantiated behind {@code resolve()} and carry a random internal
+     * {@code #<uuid>} id. Each entry gets a seed derived from the Bundle's, the mapping that made the entry and the
+     * entry's position among that mapping's entries; when the ids are deterministic, that seed also replaces the
+     * random id. An id a mapping set is left alone. The Bundle itself gets no id: it may become the output Bundle.
+     */
+    private void seedBundleEntries(final IBaseBundle bundle, final String bundleSeed, final boolean deterministic,
+                                   final Spec.Version fhirVersion) {
+        final List<IBaseResource> resources = BundleUtil.toListOfResources(
+                fhirContextRegistry.getContext(fhirVersion), bundle);
+        // entries counted per mapping that made them, so one mapping making fewer entries moves no other's ids
+        final Map<String, Integer> ordinals = new HashMap<>();
+        for (final IBaseResource resource : resources) {
+            final String origin = ResourceIds.originMarkedOn(resource);
+            final int ordinal = ordinals.merge(origin, 1, Integer::sum) - 1;
+            final String entrySeed = ResourceIds.nameBased(bundleSeed, "entry", origin, String.valueOf(ordinal));
+            ResourceIds.setSeed(resource, entrySeed);
+            final String id = resource.getIdElement() == null ? null : resource.getIdElement().getValue();
+            if (deterministic && id != null && id.startsWith("#")) {
+                resource.setId("#" + entrySeed);
+            }
+        }
     }
 
     private void addBundleEntry(final IBaseBundle bundle, final IAnyResource resource,
@@ -563,8 +635,20 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
      * </ol>
      */
     List<JsonObject> splitByHierarchy(final JsonObject flatJsonObject, final String splitKey) {
+        return occurrencesByHierarchy(flatJsonObject, splitKey).stream().map(Occurrence::slice).toList();
+    }
+
+    /**
+     * One slice of the flat Composition per occurrence of the split path (see {@link #splitByHierarchy}), with
+     * the occurrence's flat path, e.g. {@code blood_pressure/blood_pressure/any_event:1}; null when the data is
+     * not split.
+     */
+    record Occurrence(String path, JsonObject slice) {
+    }
+
+    List<Occurrence> occurrencesByHierarchy(final JsonObject flatJsonObject, final String splitKey) {
         if (splitKey == null || !splitKey.endsWith(OpenFhirStringUtils.RECURRING_SYNTAX)) {
-            return List.of(flatJsonObject);
+            return List.of(new Occurrence(null, flatJsonObject));
         }
 
         // build regex from splitKey (strip [n] first so it matches real :0/:1 indices)
@@ -586,11 +670,11 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                 .toList();
 
         if (occurrencePrefixes.isEmpty()) {
-            return List.of(flatJsonObject);
+            return List.of(new Occurrence(null, flatJsonObject));
         }
 
         return occurrencePrefixes.stream()
-                .map(prefix -> sliceForOccurrence(flatJsonObject, prefix, occurrencePrefixes))
+                .map(prefix -> new Occurrence(prefix, sliceForOccurrence(flatJsonObject, prefix, occurrencePrefixes)))
                 .toList();
     }
 

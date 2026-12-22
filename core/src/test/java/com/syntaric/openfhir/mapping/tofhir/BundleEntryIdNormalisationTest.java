@@ -1,11 +1,19 @@
 package com.syntaric.openfhir.mapping.tofhir;
 
+import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.util.BundleBuilder;
+import ca.uhn.fhir.util.BundleUtil;
+import ca.uhn.fhir.util.FhirTerser;
+import ca.uhn.fhir.util.bundle.BundleEntryParts;
+import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
 import com.syntaric.openfhir.operations.MappingCallContext;
 import com.syntaric.openfhir.operations.ProvenanceGenerator;
 import com.syntaric.openfhir.producers.FhirContextRegistry;
 import com.syntaric.openfhir.util.OpenFhirTestUtility;
 import org.hl7.fhir.instance.model.api.IBaseBundle;
+import org.hl7.fhir.instance.model.api.IBaseReference;
+import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Observation;
@@ -124,6 +132,94 @@ public class BundleEntryIdNormalisationTest {
         Assert.assertTrue(patientEntry.getFullUrl(), patientEntry.getFullUrl().startsWith("urn:uuid:"));
         Assert.assertEquals(patientEntry.getFullUrl(),
                             ((Observation) observationEntry.getResource()).getSubject().getReference());
+    }
+
+    /**
+     * A resource moved out of a reference gets a legal id, serialised, and its fullUrl and the reference are
+     * {@code urn:uuid:<id>}. One resource behind two references of an entry is moved out once: both references
+     * point at its one entry. On every FHIR version.
+     */
+    @Test
+    public void aResourceBehindTwoReferencesBecomesOneEntryWithALegalId() {
+        for (final String version : List.of("STU3", "R4", "R4B", "R5")) {
+            final FhirContext ctx = new FhirContextRegistry().getContext(Spec.Version.valueOf(version));
+            final FhirTerser terser = ctx.newTerser();
+            final IBaseResource patient = ctx.getResourceDefinition("Patient").newInstance();
+            terser.setElement(patient, "gender", "female");
+            final IBaseResource observation = ctx.getResourceDefinition("Observation").newInstance();
+            observation.setId("#" + UUID.randomUUID());
+            terser.setElement(observation, "status", "final");
+            ((IBaseReference) terser.addElement(observation, "subject")).setResource(patient);
+            ((IBaseReference) terser.addElement(observation, "performer")).setResource(patient);
+            final BundleBuilder builder = new BundleBuilder(ctx);
+            builder.setType("collection");
+            builder.addCollectionEntry(observation);
+
+            final IBaseBundle out = processor(true).postProcess(builder.getBundle(), context(version), List.of(),
+                                                                null);
+
+            final List<BundleEntryParts> entries = BundleUtil.toListOfEntries(ctx, out);
+            Assert.assertEquals(version + ": " + entries.size() + " entries", 2, entries.size());
+            final BundleEntryParts patientEntry = entries.get(1);
+            Assert.assertEquals(version, "Patient", patientEntry.getResource().fhirType());
+            final String id = patientEntry.getResource().getIdElement().getValue();
+            Assert.assertTrue(version + ": illegal id " + id, isUuid(id));
+            Assert.assertEquals(version, "urn:uuid:" + id, patientEntry.getFullUrl());
+            final List<String> references = terser.getAllPopulatedChildElementsOfType(
+                            entries.get(0).getResource(), IBaseReference.class).stream()
+                    .map(reference -> reference.getReferenceElement().getValue())
+                    .toList();
+            Assert.assertEquals(version, List.of(patientEntry.getFullUrl(), patientEntry.getFullUrl()), references);
+            Assert.assertTrue(version + ": serialised without its id",
+                              ctx.newJsonParser().encodeResourceToString(out).contains("\"id\":\"" + id + "\""));
+        }
+    }
+
+    /** One resource behind references of two different entries is moved out once too; both point at its entry. */
+    @Test
+    public void aResourceSharedByTwoEntriesBecomesOneEntry() {
+        for (final String version : List.of("STU3", "R4", "R4B", "R5")) {
+            final FhirContext ctx = new FhirContextRegistry().getContext(Spec.Version.valueOf(version));
+            final FhirTerser terser = ctx.newTerser();
+            final IBaseResource patient = ctx.getResourceDefinition("Patient").newInstance();
+            terser.setElement(patient, "gender", "female");
+            final BundleBuilder builder = new BundleBuilder(ctx);
+            builder.setType("collection");
+            for (int i = 0; i < 2; i++) {
+                final IBaseResource observation = ctx.getResourceDefinition("Observation").newInstance();
+                observation.setId("#" + UUID.randomUUID());
+                terser.setElement(observation, "status", "final");
+                ((IBaseReference) terser.addElement(observation, "subject")).setResource(patient);
+                builder.addCollectionEntry(observation);
+            }
+
+            final IBaseBundle out = processor(true).postProcess(builder.getBundle(), context(version), List.of(),
+                                                                null);
+
+            final List<BundleEntryParts> entries = BundleUtil.toListOfEntries(ctx, out);
+            Assert.assertEquals(version + ": " + entries.size() + " entries", 3, entries.size());
+            final List<BundleEntryParts> patients = entries.stream()
+                    .filter(entry -> "Patient".equals(entry.getResource().fhirType())).toList();
+            Assert.assertEquals(version, 1, patients.size());
+            final String patientUrl = patients.get(0).getFullUrl();
+            Assert.assertEquals(version, "urn:uuid:" + patients.get(0).getResource().getIdElement().getValue(),
+                                patientUrl);
+            final List<String> references = entries.stream()
+                    .filter(entry -> "Observation".equals(entry.getResource().fhirType()))
+                    .flatMap(entry -> terser.getAllPopulatedChildElementsOfType(entry.getResource(),
+                                                                                IBaseReference.class).stream())
+                    .map(reference -> reference.getReferenceElement().getValue())
+                    .toList();
+            Assert.assertEquals(version, List.of(patientUrl, patientUrl), references);
+        }
+    }
+
+    private static boolean isUuid(final String value) {
+        try {
+            return value != null && UUID.fromString(value).toString().equals(value);
+        } catch (final IllegalArgumentException e) {
+            return false;
+        }
     }
 
     @Test
