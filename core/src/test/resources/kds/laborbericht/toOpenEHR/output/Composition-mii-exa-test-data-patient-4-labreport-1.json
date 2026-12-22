@@ -493,6 +493,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "/nL",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 8.2
                       },
                       "archetype_node_id": "at0001"
@@ -630,6 +631,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "mg/dL",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 0.9
                       },
                       "archetype_node_id": "at0001"
@@ -767,6 +769,7 @@
                       "value": {
                         "_type": "DV_QUANTITY",
                         "units": "mmol/L",
+                        "units_system": "http://unitsofmeasure.org",
                         "magnitude": 6.2
                       },
                       "archetype_node_id": "at0001"

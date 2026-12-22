@@ -393,6 +393,7 @@
                               "value": {
                                 "_type": "DV_QUANTITY",
                                 "units": "10221000",
+                                "units_system": "http://standardterms.edqm.eu",
                                 "magnitude": 1.0
                               },
                               "archetype_node_id": "at0157"
