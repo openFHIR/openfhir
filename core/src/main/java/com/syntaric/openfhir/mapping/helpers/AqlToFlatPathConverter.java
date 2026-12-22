@@ -10,7 +10,6 @@ import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplateNode;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static com.syntaric.openfhir.fc.FhirConnectConst.OPENEHR_INVALID_PATH_RM_TYPES;
 import static com.syntaric.openfhir.fc.FhirConnectConst.OPENEHR_UNDERSCORABLES;
@@ -310,11 +309,7 @@ public class AqlToFlatPathConverter {
 
         flat.add(archetypeRoot.isMulti() ? flatId(archetypeRoot) + RECURRING_SYNTAX : flatId(archetypeRoot));
 
-        // Flatten all descendants of the archetype root for O(1) per-segment lookup
-        final List<WebTemplateNode> descendants = new ArrayList<>();
-        collectAll(archetypeRoot.getChildren(), descendants);
-
-        final WalkSegmentsResult result = walkSegments(descendants, segments, flat);
+        final WalkSegmentsResult result = walkSegments(archetypeRoot, segments, flat);
 
         final String flatPath = removeStructuralSegments(tree.getId() + "/" + flat);
         final String amendedFlatPath = fixFlatPath(flatPath);
@@ -346,19 +341,12 @@ public class AqlToFlatPathConverter {
             return new Result(webTemplate.getTree().getId(), null, true, null, null, null, webTemplate.getTree());
         }
 
-//        final String[] segments = suffix.split("/");
-
         final String[] segments = splitPath(suffix);
-
 
         final WebTemplateNode tree = webTemplate.getTree();
         final StringJoiner flat = new StringJoiner("/");
 
-        // Collect all descendants of the composition root (includes context, other_context, etc.)
-        final List<WebTemplateNode> descendants = new ArrayList<>();
-        collectAll(tree.getChildren(), descendants);
-
-        final WalkSegmentsResult walkResult = walkSegments(descendants, segments, flat);
+        final WalkSegmentsResult walkResult = walkSegments(tree, segments, flat);
 
         final String flatPath = removeStructuralSegments(tree.getId() + (flat.length() > 0 ? "/" + flat : ""));
         final String amendedFlatPath = fixFlatPath(flatPath);
@@ -413,16 +401,18 @@ public class AqlToFlatPathConverter {
     // -----------------------------------------------------------------------------------------------------------------
 
     /**
-     * Iterates over the AQL {@code segments}, finding each one among {@code descendants} by matching
-     * the node whose absolute AQL path ends with {@code "/" + segment}.  After the first match, only
-     * descendants of the previous match qualify.
+     * Iterates over the AQL {@code segments}, finding each one as a child step of the node matched before it
+     * ({@code root} for the first one): the node whose absolute AQL path is that node's AQL path followed by
+     * {@code "/" + segment}. A path does not skip levels; see {@link #findNode}.
      *
      * @return the resolved RM type of the leaf node ({@code null} if unresolved), and the segment that
      * addresses an archetype node missing from the template, if any
      */
-    private WalkSegmentsResult walkSegments(final List<WebTemplateNode> descendants,
+    private WalkSegmentsResult walkSegments(final WebTemplateNode root,
                                             final String[] segments,
                                             final StringJoiner flat) {
+        // every node below root, collected only for an RM attribute segment that is not a child step
+        final Subtree rootSubtree = new Subtree(root);
         WebTemplateNode lastFound = null;
         String rmType = null;
 
@@ -439,7 +429,9 @@ public class AqlToFlatPathConverter {
                 continue;
             }
 
-            final WebTemplateNode found = findNode(descendants, segment, lastFound);
+            final WebTemplateNode found = lastFound == null
+                    ? findNode(rootSubtree, segment, root, true)
+                    : findNode(rootSubtree, segment, lastFound, false);
             if (found == null) {
                 if (addressesArchetypeNode(segment)) {
                     // The segment addresses an archetype node (items[at0004], items[openEHR-EHR-CLUSTER.x.v1])
@@ -487,40 +479,101 @@ public class AqlToFlatPathConverter {
     }
 
     /**
-     * Finds the single web-template node whose absolute AQL path ends with {@code "/" + segment}.
-     * Once a node has been matched ({@code lastFound}), a segment that addresses an archetype node
-     * (it carries a node predicate, e.g. {@code items[at0004]}) only matches a descendant of it: a
-     * same-named node elsewhere in the template is not the node the path addresses. An RM attribute
-     * segment ({@code defining_code}, {@code value} ...) is often not modelled below its parent in the
-     * web template, so it still falls back to a same-named node elsewhere, which carries its RM type.
+     * Finds the web-template node {@code segment} addresses as a child step of {@code parent}: the child of
+     * {@code parent} whose absolute AQL path is {@code parent}'s followed by {@code "/" + segment} (compared with and
+     * without name predicates). Of several such children, the first step of a path takes the first in template order,
+     * a later step the one with the shortest AQL path. A segment that addresses an archetype node (it carries a node
+     * predicate, e.g. {@code items[at0004]}) matches nothing else: neither a deeper descendant of {@code parent} nor a
+     * same-named node elsewhere in the template is the node the path addresses. An RM attribute segment
+     * ({@code time}, {@code null_flavour} ...) is often not modelled below its parent in the web template, so it falls
+     * back to a same-named node, which carries its RM type: the most direct one below {@code parent}, else the first
+     * one below the root of the walk.
      */
-    private static WebTemplateNode findNode(final List<WebTemplateNode> nodes,
+    private static WebTemplateNode findNode(final Subtree rootSubtree,
                                             final String segment,
-                                            final WebTemplateNode lastFound) {
-        final String suffix = "/" + segment;
-        final List<WebTemplateNode> candidates = nodes.stream()
-                .filter(n -> n.getAqlPath(true).endsWith(suffix)
-                        || n.getAqlPath(false).endsWith(suffix)
-                        || n.getAqlPath(true).replace(" and name/value=", ", ").endsWith(suffix))
-                .collect(Collectors.toList());
-
-        if (candidates.isEmpty()) {
-            return null;
+                                            final WebTemplateNode parent,
+                                            final boolean firstStep) {
+        final ChildStep step = new ChildStep(parent, segment);
+        final Comparator<WebTemplateNode> shortestAqlPath = Comparator.comparingInt(n -> n.getAqlPath(true).length());
+        final List<WebTemplateNode> children = parent.getChildren().stream().filter(step::isAddressedBy).toList();
+        final WebTemplateNode child = firstStep
+                ? children.stream().findFirst().orElse(null)
+                : children.stream().min(shortestAqlPath).orElse(null);
+        if (child != null || addressesArchetypeNode(segment)) {
+            return child;
         }
-        // Prefer the candidate that descends from the last matched node, favouring the
-        // most direct (shallowest) descendant so that nodes nested inside sub-archetypes
-        // (e.g. address.v1/items[at0006]) are not chosen over the direct child.
-        if (lastFound != null) {
-            final String parentAql = lastFound.getAqlPath(true);
-            final WebTemplateNode descendant = candidates.stream()
-                    .filter(n -> n.getAqlPath(true).startsWith(parentAql + "/"))
-                    .min(java.util.Comparator.comparingInt(n -> n.getAqlPath(true).length()))
+        final String suffix = "/" + segment;
+        if (!firstStep) {
+            final List<WebTemplateNode> parentSubtree = new ArrayList<>();
+            collectAll(parent.getChildren(), parentSubtree);
+            final WebTemplateNode below = parentSubtree.stream()
+                    .filter(n -> endsWithStep(n, suffix))
+                    .min(shortestAqlPath)
                     .orElse(null);
-            if (descendant != null || addressesArchetypeNode(segment)) {
-                return descendant;
+            if (below != null) {
+                return below;
             }
         }
-        return candidates.get(0);
+        return rootSubtree.nodes().stream()
+                .filter(n -> endsWithStep(n, suffix))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static boolean endsWithStep(final WebTemplateNode node, final String suffix) {
+        return node.getAqlPath(true).endsWith(suffix)
+                || node.getAqlPath(false).endsWith(suffix)
+                || withCommaNamePredicates(node.getAqlPath(true)).endsWith(suffix);
+    }
+
+    /**
+     * The AQL paths, in each spelling, of the step {@code segment} below {@code parent}. A node is that step when it
+     * is a child of {@code parent} in the template and its AQL path is one of them: compared on its AQL path alone, a
+     * same-named node elsewhere would match too, since the spelling without name predicates is the same for, e.g.,
+     * the same archetype in two differently named sections.
+     */
+    private record ChildStep(String withNames, String withoutNames, String withCommaNames) {
+
+        ChildStep(final WebTemplateNode parent, final String segment) {
+            this(childAqlPath(parent.getAqlPath(true), segment),
+                 childAqlPath(parent.getAqlPath(false), segment),
+                 childAqlPath(withCommaNamePredicates(parent.getAqlPath(true)), segment));
+        }
+
+        boolean isAddressedBy(final WebTemplateNode child) {
+            return child.getAqlPath(true).equals(withNames)
+                    || child.getAqlPath(false).equals(withoutNames)
+                    || withCommaNamePredicates(child.getAqlPath(true)).equals(withCommaNames);
+        }
+    }
+
+    /** Every node below {@code root}, collected on first use. */
+    private static final class Subtree {
+
+        private final WebTemplateNode root;
+        private List<WebTemplateNode> nodes;
+
+        private Subtree(final WebTemplateNode root) {
+            this.root = root;
+        }
+
+        private List<WebTemplateNode> nodes() {
+            if (nodes == null) {
+                nodes = new ArrayList<>();
+                collectAll(root.getChildren(), nodes);
+            }
+            return nodes;
+        }
+    }
+
+    private static String childAqlPath(final String parentAqlPath, final String segment) {
+        // the composition root's AQL path is empty (or "/")
+        return (parentAqlPath.endsWith("/") ? parentAqlPath : parentAqlPath + "/") + segment;
+    }
+
+    /** {@code [at0001 and name/value='x']} spelled {@code [at0001, 'x']}. */
+    private static String withCommaNamePredicates(final String aqlPath) {
+        return aqlPath.replace(" and name/value=", ", ");
     }
 
     private static boolean addressesArchetypeNode(final String segment) {

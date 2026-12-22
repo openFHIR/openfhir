@@ -476,6 +476,51 @@ public class HelpersCreatorTest {
     }
 
     /**
+     * A followedBy path written with a leading '/' ({@code /items[at0004]}, or {@code $reference/items[...]}) is
+     * relative to its parent just as one without: it is joined with a single '/'.
+     */
+    @Test
+    public void createHelpers_childPathWithLeadingSlash_isJoinedWithASingleSlash() {
+        FhirConnectModel context = createFcModel("blood_pressure", "openEHR-EHR-OBSERVATION.blood_pressure.v2");
+
+        Mapping parentMapping = new Mapping();
+        parentMapping.setName("event");
+        With parentWith = new With();
+        parentWith.setFhir("$resource");
+        parentWith.setOpenehr("$archetype/data[at0001]/events[at0006]");
+        parentMapping.setWith(parentWith);
+
+        Mapping leadingSlash = new Mapping();
+        leadingSlash.setName("systolic");
+        With leadingSlashWith = new With();
+        leadingSlashWith.setFhir("value");
+        leadingSlashWith.setOpenehr("/data[at0003]/items[at0004]");
+        leadingSlash.setWith(leadingSlashWith);
+
+        Mapping reference = new Mapping();
+        reference.setName("diastolic");
+        With referenceWith = new With();
+        referenceWith.setFhir("value");
+        referenceWith.setOpenehr("$reference/data[at0003]/items[at0005]");
+        reference.setWith(referenceWith);
+
+        FollowedBy followedBy = new FollowedBy();
+        followedBy.setMappings(java.util.Arrays.asList(leadingSlash, reference));
+        parentMapping.setFollowedBy(followedBy);
+
+        List<MappingHelper> result = helpersCreator.createHelpers(context, "Observation",
+                                                                  java.util.Arrays.asList(parentMapping), null, null);
+
+        final List<MappingHelper> children = result.get(0).getChildren();
+        Assert.assertEquals(
+                "openEHR-EHR-OBSERVATION.blood_pressure.v2/data[at0001]/events[at0006]/data[at0003]/items[at0004]",
+                children.get(0).getFullOpenEhrPath());
+        Assert.assertEquals(
+                "openEHR-EHR-OBSERVATION.blood_pressure.v2/data[at0001]/events[at0006]/data[at0003]/items[at0005]",
+                children.get(1).getFullOpenEhrPath());
+    }
+
+    /**
      * Test parent mapping with multiple children in followedBy.
      * Based on problem_list.yml sectionActiveProblems with multiple children.
      *

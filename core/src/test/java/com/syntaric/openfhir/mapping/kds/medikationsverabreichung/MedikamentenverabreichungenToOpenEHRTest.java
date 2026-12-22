@@ -5,9 +5,15 @@ import com.nedap.archie.rm.composition.Composition;
 import com.syntaric.openfhir.mapping.kds.KdsGenericTest;
 import lombok.SneakyThrows;
 import org.apache.commons.io.IOUtils;
+import org.ehrbase.openehr.sdk.serialisation.flatencoding.std.umarshal.FlatJsonUnmarshaller;
 import org.ehrbase.openehr.sdk.serialisation.jsonencoding.CanonicalJson;
 import org.ehrbase.openehr.sdk.webtemplate.parser.OPTParser;
+import java.util.List;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.MedicationAdministration;
+import org.hl7.fhir.r4.model.Reference;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -245,6 +251,62 @@ public class MedikamentenverabreichungenToOpenEHRTest extends KdsGenericTest {
                                   + canonical.replaceAll("(?s).*?(\"value\" : \"P[^\"]*\").*", "$1"),
                           canonical.contains("\"PT30M\""));
         Assert.assertFalse("30 minutes must not be inflated to 30 hours", canonical.contains("\"PT30H\""));
+    }
+
+    /**
+     * The medicationCode mapping is guarded by an 'empty' condition over 16 elements of the medication cluster, some
+     * of which the template has only in a nested cluster. Those can never be present, so the condition ignores them
+     * (with a warning); the mapping itself still applies, in both directions.
+     */
+    @Test
+    public void medicationCodeableConcept_isWrittenToTheMedicationName_andReadBack() {
+        final Bundle bundle = getTestBundle(FHIR_INPUTS[0]);
+        final MedicationAdministration administration = bundle.getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(MedicationAdministration.class::isInstance)
+                .map(MedicationAdministration.class::cast)
+                .findFirst()
+                .orElseThrow();
+        administration.getContained().clear();
+        administration.setMedication(new CodeableConcept().addCoding(
+                new Coding("http://fhir.de/CodeSystem/bfarm/atc", "N02BE01", "Paracetamol")));
+
+        final JsonObject flat = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate);
+        final String name = "kds_medikamentenverabreichungen/arzneimittelanwendung:0/arzneimittel/arzneimittel-name";
+        Assert.assertEquals("N02BE01", flat.has(name + "|code") ? flat.get(name + "|code").getAsString() : null);
+        Assert.assertEquals("http://fhir.de/CodeSystem/bfarm/atc",
+                            flat.has(name + "|terminology") ? flat.get(name + "|terminology").getAsString() : null);
+
+        final Composition composition = toOpenEhr.fhirToCompositionRm(context, bundle, webTemplate);
+        final Bundle back = (Bundle) toFhir.compositionsToFhir(context, List.of(composition), webTemplate);
+        final MedicationAdministration backAdministration = back.getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(MedicationAdministration.class::isInstance)
+                .map(MedicationAdministration.class::cast)
+                .findFirst()
+                .orElseThrow();
+        Assert.assertTrue(String.valueOf(backAdministration.getMedication()),
+                          backAdministration.getMedication() instanceof CodeableConcept);
+        Assert.assertEquals("N02BE01",
+                            backAdministration.getMedicationCodeableConcept().getCodingFirstRep().getCode());
+
+        // the condition still filters: with a dosage form (items[at0071], one of its attributes the template has),
+        // the medication name is not read as a medication code
+        final String form = "kds_medikamentenverabreichungen/arzneimittelanwendung:0/arzneimittel/darreichungsform";
+        flat.addProperty(form + "|code", "TAB");
+        flat.addProperty(form + "|value", "Tablette");
+        flat.addProperty(form + "|terminology", "https://fhir.kbv.de/CodeSystem/KBV_CS_SFHIR_BMP_DARREICHUNGSFORM");
+        final Composition withForm = new FlatJsonUnmarshaller().unmarshal(flat.toString(), webTemplate);
+        final Bundle backWithForm = (Bundle) toFhir.compositionsToFhir(context, List.of(withForm), webTemplate);
+        final MedicationAdministration withFormAdministration = backWithForm.getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(MedicationAdministration.class::isInstance)
+                .map(MedicationAdministration.class::cast)
+                .findFirst()
+                .orElseThrow();
+        // the cluster still maps, as the referenced Medication
+        Assert.assertTrue(String.valueOf(withFormAdministration.getMedication()),
+                          withFormAdministration.getMedication() instanceof Reference);
     }
 
     @Test

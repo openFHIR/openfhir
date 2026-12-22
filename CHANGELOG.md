@@ -53,6 +53,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `prepareJoinedModels(Context)` is removed (use `loadJoinedModels(FhirConnectContext)`). Call
   `initMappingCache(FhirConnectContext, MappingIssueCollector)` instead; it rejects a `null` collector. A subclass
   that overrides or calls the one-argument method still compiles
+- **May break mappings that worked before.** openEHR paths are resolved child by child: each step must be a child
+  of the node before it (the first one of the archetype root or, for `$composition/...`, of the composition). A step
+  with a node predicate (`items[at0004]`) no longer matches a deeper descendant or a same-named node elsewhere in the
+  template. A path that skips a level now resolves to nothing, where it used to resolve, sometimes to the wrong node.
+  The mapping is skipped, with the warning (logged and returned as a mapping issue)
+  `Mapping '<name>' of model mapper '<model>': openEHR path '<path>' does not exist in the template ('<step>' not
+  found); the mapping is skipped.` For example, in the FHIRConnect mapping library's `KDS_medikationseintrag.yml`
+  (line 62), `medicationReferenceKds` under the top-level `$reference` is
+  `data[at0003]/items[openEHR-EHR-CLUSTER.medication.v2]`, so the contained Medication is no longer produced; and
+  `items[at0142]`, `items[at0150]` and `items[at0003]`, which the template has only inside a nested
+  `CLUSTER.medication.v2`, are skipped where a mapping writes them directly under the outer one. Fix: write every
+  step from the archetype root, here `data[at0001]/events[at0002]/data[at0003]/items[...]`, and every nested
+  cluster. Bare RM attributes the template does not model (`null_flavour`, `links`, ...) still resolve
+- An openEHR condition (of a mapping or of the preprocessor) whose path is not in the template is no longer evaluated
+  against the root's own value:
+  - a `targetAttribute` the template doesn't have is left out of the condition, with the warning
+    `openEHR condition path '<path>' does not exist in the template ...; the condition is evaluated without it.` No
+    composition of the template can hold it, so the outcome is the same; with none left, `empty` holds and
+    `not empty` and `one of` do not
+  - a `targetRoot` the template doesn't have skips the mapping the condition guards (for a preprocessor condition,
+    every mapping of the model mapper), with a warning like the one above
 - `Quantity.system` maps to `DV_QUANTITY.units_system` and back, as the FHIRConnect spec pairs them, UCUM
   included, also for Range bounds and the `dosageQuantityToRange` and `ratio_to_dosage*` mappings. Before, it was
   dropped, so a unit from another system (EDQM, SNOMED CT) came back from openEHR labelled as UCUM. A unit the
@@ -90,6 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Bundle.timestamp`, `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
+- A relative openEHR path written with a leading `/` (`/items[...]`, `$reference/items[...]`), or a parent or
+  condition `targetRoot` ending in `/`, is joined to its parent with a single `/`. The full path, as used in
+  generated AQL and in warnings, no longer contains `//`
 - the `ratio_to_dosage` and `ratio_to_dosage_action` mapping codes used the KDS (German) flat ids
   `verabreichungsrate`, `verabreichungsdauer` and `dosis` for the administration rate, duration and dose (the dose
   only to FHIR). In any other template (e.g. one naming them `administration_rate`, `administration_duration`), a
