@@ -81,6 +81,24 @@ public class FhirOperationsIntegrationTest extends GenericTest {
         Assert.assertEquals("ehr-1", provenance.getEntity().get(1).getWhat().getIdentifier().getValue());
     }
 
+    /** Entry ids are deterministic (FHIRConnect ID-Management), so the Provenance targets are too. */
+    @Test
+    public void provenanceTargetsAreTheSameOnEveryExportAndPointAtTheEntries() {
+        final List<List<String>> targetsPerExport = new java.util.ArrayList<>();
+        for (int export = 0; export < 2; export++) {
+            final Bundle bundle = mapBloodPressureToFhir();
+            final List<String> fullUrls = bundle.getEntry().stream().map(Bundle.BundleEntryComponent::getFullUrl)
+                    .toList();
+            final List<String> targets = new ProvenanceGenerator("Device/openfhir-engine", "openFHIR engine")
+                    .generate(bundle, MappingCallContext.empty(), "Blood Pressure").getTarget().stream()
+                    .map(org.hl7.fhir.r4.model.Reference::getReference)
+                    .toList();
+            Assert.assertEquals(fullUrls, targets);
+            targetsPerExport.add(targets);
+        }
+        Assert.assertEquals(targetsPerExport.get(0), targetsPerExport.get(1));
+    }
+
     @Test
     public void subjectPopulationFillsMappedObservations() {
         final Bundle bundle = mapBloodPressureToFhir();

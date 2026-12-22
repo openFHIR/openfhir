@@ -83,12 +83,18 @@ public class ToOpenEhrPrePostProcessor implements ToOpenEhrPrePostProcessorInter
                 if (StringUtils.isBlank(referenceString)) {
                     continue;
                 }
+                // inside a Bundle a reference points at an entry's fullUrl; the resource id is matched only when no
+                // fullUrl does
                 final Resource referencedResource = bundle.getEntry().stream()
-                        .filter(en -> en.getResource().getId() != null && (
-                                en.getResource().getId().equals(referenceString)
-                                        || en.getResource().getId().equals(referenceString.replace("#", ""))))
+                        .filter(en -> en.getResource() != null && referenceString.equals(en.getFullUrl()))
                         .map(BundleEntryComponent::getResource)
-                        .findAny().orElse(null);
+                        .findFirst()
+                        .orElseGet(() -> bundle.getEntry().stream()
+                                .filter(en -> en.getResource() != null && en.getResource().getId() != null && (
+                                        en.getResource().getId().equals(referenceString)
+                                                || en.getResource().getId().equals(referenceString.replace("#", ""))))
+                                .map(BundleEntryComponent::getResource)
+                                .findAny().orElse(null));
                 if (referenceString.startsWith("#")) {
                     aReference.setReference(referenceString.substring(1));
                 }
