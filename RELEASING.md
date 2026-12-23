@@ -164,6 +164,12 @@ months after a major, the last line of the previous major: security fixes only).
    scripts/forward-merge.sh origin/release/3.0 3.0.4
    ```
 
+   If it failed on the push instead (`refusing to allow a GitHub App to create or
+   update workflow ... without workflows permission`), the patch changes a file in
+   `.github/workflows`, which the release app may not push. The release is complete:
+   run the script as above, with your own account, then push the branch and open the
+   PR with the commands it prints. A dry run doesn't show this, as it pushes nothing.
+
 4. Publish the GitHub Security Advisory (with the CVE GitHub assigned) for each
    vulnerability the patch fixes, once the tag and images are out, and credit
    the reporter if they wish.
@@ -187,6 +193,12 @@ same inputs.
 After the push, the remaining steps (GitHub Release, develop bump) and the
 downstream tag-triggered workflows are independently re-runnable from the
 Actions UI; the release step itself skips an already-existing GitHub Release.
+
+`docker.yml` starts the image on amd64 and arm64 before it pushes it
+(`scripts/smoke-test-image.sh`). If that fails, the tag and the Maven packages are
+already public but the Docker images are not. Re-run the job if the cause was
+temporary (such as the Ubuntu archive being unreachable); otherwise fix it on the
+release branch and release the next patch.
 
 ### Manual rollback (last resort)
 

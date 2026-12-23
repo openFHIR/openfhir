@@ -7,6 +7,12 @@ on:
     # only semver release tags publish a versioned image and move :latest
     tags:
       - '[0-9]+.[0-9]+.[0-9]+'
+  # a PR that changes the image builds and smoke-tests it, and pushes nothing
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'scripts/smoke-test-image.sh'
+      - '.github/workflows/docker.yml'
 
 jobs:
   docker:
@@ -30,6 +36,7 @@ jobs:
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
+        if: ${{ github.event_name != 'pull_request' }}
 
       - name: Determine tags
         id: tags
@@ -51,12 +58,21 @@ jobs:
             echo "tags=openfhir/openfhir:build" >> $GITHUB_OUTPUT
           fi
 
+      # nothing is pushed unless the image starts on both platforms. "Build and push"
+      # reuses the layers built here, so it pushes what was tested
+      - name: Smoke-test the amd64 image
+        run: scripts/smoke-test-image.sh linux/amd64
+
+      - name: Smoke-test the arm64 image
+        run: scripts/smoke-test-image.sh linux/arm64
+
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
+          # on a PR this only builds, which shows in the log that the tested layers are reused (CACHED)
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.tags.outputs.tags }}
           # SBOM and provenance attestations, stored with the image on Docker Hub
           sbom: true

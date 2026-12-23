@@ -168,6 +168,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - the Docker image's base images are pinned by digest and updated through reviewed PRs, and the images of the
   supported lines are scanned for vulnerabilities weekly
 
+## [3.0.9] - 2026-12-23
+### Security
+- Docker image: Ubuntu's published updates (security and bug fixes) are now installed when the image is built, instead
+  of waiting for the next rebuild of `eclipse-temurin:21-jre`. This fixes the `glibc` (CVE-2026-136270) and `shadow`
+  (CVE-2026-150246) local privilege escalations, and the medium and low severity CVEs in `krb5`, `curl`, `openssl` and
+  other system packages. An image is only published after it has started successfully on both platforms
+- Docker image: `/usr/bin/pebble`, a service manager that comes with the Ubuntu base image and that the engine never
+  used, is removed, and with it the CVEs of the Go runtime it contains
+- These bundled libraries are upgraded to fix known CVEs, none of them exploitable through the engine:
+  - `tomcat` 10.1.63 (CVE-2026-118028)
+  - `guava` 33.8.0 (CVE-2026-102554)
+  - `json` 20261213 (CVE-2026-59171)
+  - `opentelemetry-api` 1.69.1 (CVE-2026-45292, CVE-2026-118259)
+  - `commons-lang3` 3.22.0 (CVE-2025-48924)
+  - `log4j-api` 2.25.6 (CVE-2026-49844)
+  - `rhino` 1.7.15.1 (CVE-2025-66453)
+
+  A project that builds on the engine's artifacts does not get these upgrades: it sets the versions itself
+
 ## [3.0.8] - 2026-11-30
 ### Security
 - Jackson moved from 2.19.4 to 2.18.12, fixing CVE-2026-54512 and CVE-2026-54513 (polymorphic typing bypass to code
