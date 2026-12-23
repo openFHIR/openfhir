@@ -4,7 +4,11 @@ WORKDIR /build
 COPY . .
 RUN mvn -B -q clean package -DskipTests=true
 
-FROM eclipse-temurin:21-jre@sha256:d77e090ae1f6970c047b443c6f0a6c1358b0426d44432bb5a7753408cd43de0d
+FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
+# the base image lags behind Ubuntu's updates (security and bug fixes), so install them here; docker.yml
+# starts the image before it pushes it. pebble, a service manager that comes with the Ubuntu image, is not used
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade \
+    && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 WORKDIR /app
 COPY --from=builder /build/engine/target/open-fhir-engine-*.jar app.jar
 EXPOSE 8080
