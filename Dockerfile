@@ -5,8 +5,8 @@ COPY . .
 RUN mvn -B -q clean package -DskipTests=true
 
 FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
-# the base image lags behind Ubuntu's security updates, so install them here. pebble, a service manager
-# that comes with the Ubuntu image, is not used
+# the base image lags behind Ubuntu's updates (security and bug fixes), so install them here; docker.yml
+# starts the image before it pushes it. pebble, a service manager that comes with the Ubuntu image, is not used
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get -y upgrade \
     && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 WORKDIR /app

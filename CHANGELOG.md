@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 ### Security
-- Docker image: Ubuntu's security updates are now installed when the image is built, instead of waiting for the next
-  rebuild of `eclipse-temurin:21-jre`. This fixes the `glibc` (CVE-2026-136270) and `shadow` (CVE-2026-150246) local
-  privilege escalations, and the medium and low severity CVEs in `krb5`, `curl`, `openssl` and other system packages
+- Docker image: Ubuntu's published updates (security and bug fixes) are now installed when the image is built, instead
+  of waiting for the next rebuild of `eclipse-temurin:21-jre`. This fixes the `glibc` (CVE-2026-136270) and `shadow`
+  (CVE-2026-150246) local privilege escalations, and the medium and low severity CVEs in `krb5`, `curl`, `openssl` and
+  other system packages. An image is only published after it has started successfully on both platforms
 - Docker image: `/usr/bin/pebble`, a service manager that comes with the Ubuntu base image and that the engine never
   used, is removed, and with it the CVEs of the Go runtime it contains
 - These bundled libraries are upgraded to fix known CVEs, none of them exploitable through the engine:
