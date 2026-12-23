@@ -20,7 +20,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -227,9 +226,16 @@ public class BootstrapService {
         try {
             final String contents = FileUtils.readFileToString(file, StandardCharsets.UTF_8);
             final String hash = DigestUtils.sha256Hex(contents);
-            final BootstrapEntity existing = resolveExisting(relativePath, fileName, tenant);
+            final BootstrapEntity existing = resolveExisting(relativePath, fileName, contents, fileType, tenant);
 
             if (existing != null && hash.equals(existing.getContentHash())) {
+                if (StringUtils.isNotBlank(existing.getPath()) && !relativePath.equals(existing.getPath())) {
+                    // an adopted row whose file moved: migrate the ledger path even though nothing was
+                    // re-applied, so the next run matches by path again instead of re-adopting and
+                    // reporting the old path as an orphan
+                    saveLedgerEntry(existing, relativePath, fileName, hash, existing.getEntityId(), fileType,
+                                    tenant);
+                }
                 log.info("Bootstrap: UNCHANGED {} -> {} {}", relativePath, existing.getEntityType(),
                          existing.getEntityId());
                 return BootstrapFileResult.builder()
@@ -270,29 +276,82 @@ public class BootstrapService {
     }
 
     /**
-     * Looks the ledger row up by the relative path first; failing that, falls back to the bare filename so rows
-     * written before this feature existed (which have neither {@code path} nor {@code organisation}) are adopted
-     * and upgraded rather than duplicated.
+     * Finds the ledger row a file owns, trying in order: its relative path, its bare filename (which adopts
+     * pathless legacy rows, written before paths were tracked, so they are upgraded rather than duplicated), and
+     * its natural key (which recovers the row of a file that moved or was renamed, so the file updates the
+     * entity it bootstrapped instead of colliding with it on create). A natural-key row is adopted only when no
+     * file still sits at its old path, and never for an entity no ledger row points at; both fail loudly on
+     * create. The occupancy check reads the node's own filesystem: nodes sharing one bootstrap directory
+     * converge, divergent ones already cannot share a path-keyed ledger.
      */
-    protected BootstrapEntity resolveExisting(final String relativePath, final String fileName, final String tenant) {
+    protected BootstrapEntity resolveExisting(final String relativePath, final String fileName, final String contents,
+                                              final FileType fileType, final String tenant) {
+        // first link: the exact relative path, the common case on a re-run; the lookup is tenant-scoped at the
+        // repository, so it is skipped when there is no tenant
         if (tenant != null) {
             final List<BootstrapEntity> byPath = bootstrapRepository.findByPathAndTenant(relativePath, tenant);
             if (byPath != null && !byPath.isEmpty()) {
                 return byPath.get(0);
             }
         }
+        // second link: the bare filename, which can only adopt pathless legacy rows (filters below) — a pathed
+        // row belongs to a different file of the same name, so a miss falls through to the natural key
         final List<BootstrapEntity> byFile = bootstrapRepository.findByFile(fileName);
-        if (byFile == null) {
+        if (byFile != null) {
+            final BootstrapEntity byName = byFile.stream()
+                    // a legacy row has no path at all; a row that has one belongs to a different file of the same name
+                    .filter(entity -> StringUtils.isBlank(entity.getPath()))
+                    // ...and no organisation either, so a row belonging to another tenant is never adopted
+                    .filter(entity -> StringUtils.isBlank(entity.getOrganisation())
+                            || entity.getOrganisation().equals(tenant))
+                    .findFirst()
+                    .orElse(null);
+            if (byName != null) {
+                return byName;
+            }
+        }
+        // only the natural-key link needs these; the path and filename links above work without them
+        if (bootstrapDir == null || tenant == null) {
             return null;
         }
-        return byFile.stream()
-                // a legacy row has no path at all; a row that has one belongs to a different file of the same name
-                .filter(entity -> StringUtils.isBlank(entity.getPath()))
-                // ...and no organisation either, so a row belonging to another tenant is never adopted
-                .filter(entity -> StringUtils.isBlank(entity.getOrganisation())
-                        || entity.getOrganisation().equals(tenant))
-                .findFirst()
-                .orElse(null);
+        // best-effort: a file whose natural key cannot be resolved falls through to the ordinary create
+        // path, which reports the real error
+        final String entityId;
+        try {
+            entityId = findEntityIdByNaturalKey(contents, fileType);
+        } catch (final Exception e) {
+            log.warn("Bootstrap: could not resolve the natural key of {} to check for a moved ledger row: {}",
+                     relativePath, e.getMessage());
+            return null;
+        }
+        if (entityId == null) {
+            // no entity answers to this file's natural key: a genuinely new file, nothing to adopt
+            return null;
+        }
+        // tenant-scoped at the repository, so another tenant's row is never a candidate
+        final List<BootstrapEntity> rows = bootstrapRepository.findAllByTenant(tenant);
+        if (rows == null) {
+            return null;
+        }
+        // a candidate is this entity's row that still carries a path (pathless legacy rows were handled by the
+        // filename link above) and does not belong to another file type
+        for (final BootstrapEntity row : rows) {
+            if (!entityId.equals(row.getEntityId()) || StringUtils.isBlank(row.getPath())) {
+                continue;
+            }
+            if (StringUtils.isNotBlank(row.getEntityType()) && !fileType.name().equals(row.getEntityType())) {
+                continue;
+            }
+            if (new File(bootstrapDir, row.getPath()).exists()) {
+                // a file still sits at the row's path: it owns the row, and this one is a duplicate, not a move
+                continue;
+            }
+            log.info("Bootstrap: {} matches entity {} whose ledger row was at {} — adopting the row for the moved file",
+                     relativePath, entityId, row.getPath());
+            return row;
+        }
+        // nothing adoptable: the create path runs, and its uniqueness guard decides loudly
+        return null;
     }
 
     /**
@@ -305,6 +364,15 @@ public class BootstrapService {
         if (StringUtils.isNotBlank(existing.getEntityId())) {
             return existing.getEntityId();
         }
+        return findEntityIdByNaturalKey(contents, fileType);
+    }
+
+    /**
+     * The id of the entity the file's natural key addresses — the model mapper name, the context template id
+     * (or name, for a sub-context), the OPT template id — or null when no such entity exists. Protected so a
+     * distribution can resolve the natural keys of further file types it bootstraps.
+     */
+    protected String findEntityIdByNaturalKey(final String contents, final FileType fileType) throws Exception {
         switch (fileType) {
             case MODEL -> {
                 final FhirConnectModel model = yamlParser.readValue(contents, FhirConnectModel.class);

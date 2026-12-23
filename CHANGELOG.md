@@ -111,6 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Bundle.timestamp`, `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
+- Bootstrapping a model mapper, context mapper or operational template file that had moved or been renamed
+  inside the bootstrap directory failed with "… already exists". Its ledger row is now found through the
+  entity's natural key and migrated to the new path, so the move no longer collides on create
 - A relative openEHR path written with a leading `/` (`/items[...]`, `$reference/items[...]`), or a parent or
   condition `targetRoot` ending in `/`, is joined to its parent with a single `/`. The full path, as used in
   generated AQL and in warnings, no longer contains `//`

@@ -21,6 +21,7 @@ import com.syntaric.openfhir.OpenFhirAuthorizationContext;
 import com.syntaric.openfhir.db.entity.BootstrapEntity;
 import com.syntaric.openfhir.db.entity.FhirConnectContextEntity;
 import com.syntaric.openfhir.db.entity.FhirConnectModelEntity;
+import com.syntaric.openfhir.db.entity.OptEntity;
 import com.syntaric.openfhir.db.repository.BootstrapRepository;
 import com.syntaric.openfhir.fc.schema.Metadata;
 import com.syntaric.openfhir.fc.schema.context.Context;
@@ -30,6 +31,7 @@ import com.syntaric.openfhir.fc.schema.model.FhirConnectModel;
 import com.syntaric.openfhir.manager.FhirConnectManager;
 import com.syntaric.openfhir.manager.OptManager;
 import com.syntaric.openfhir.producers.UserContextProducerInterface;
+import com.syntaric.openfhir.rest.RequestValidationException;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -342,6 +344,236 @@ public class BootstrapServiceTest {
         final ArgumentCaptor<BootstrapEntity> captor = ArgumentCaptor.forClass(BootstrapEntity.class);
         verify(bootstrapRepository, times(1)).save(captor.capture());
         assertEquals("present.yaml", captor.getValue().getPath());
+    }
+
+    @Test
+    public void movedFileWithUnchangedContentAdoptsItsLedgerRowAndMigratesThePath() throws Exception {
+        Files.createDirectories(bootstrapDir.resolve("moved"));
+        writeFile("moved/some.yaml", MODEL_YAML);
+        final BootstrapEntity oldRow = ledgerRow("some.yaml", "some.yaml", DigestUtils.sha256Hex(MODEL_YAML),
+                                                 "model-id-1", "MODEL");
+        // the row is still found by bare filename, but the fallback refuses rows that carry a path
+        when(bootstrapRepository.findByFile("some.yaml")).thenReturn(List.of(oldRow));
+        when(bootstrapRepository.findAllByTenant(TENANT)).thenReturn(List.of(oldRow));
+        stubModelParsing();
+        stubModelNaturalKey("model-id-1");
+        stubModelUpsert("model-id-1");
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals(1, summary.getUnchanged());
+        assertEquals(0, summary.getCreated());
+        assertEquals(0, summary.getUpdated());
+        assertEquals(0, summary.getFailed());
+        // nothing was re-applied; only the ledger row moves to the file's new path
+        verify(fhirConnectManager, never()).upsertModelMapper(any(), any(), anyString());
+        final ArgumentCaptor<BootstrapEntity> captor = ArgumentCaptor.forClass(BootstrapEntity.class);
+        verify(bootstrapRepository, times(1)).save(captor.capture());
+        assertEquals(oldRow.getId(), captor.getValue().getId());
+        assertEquals("moved/some.yaml", captor.getValue().getPath());
+        assertEquals("model-id-1", captor.getValue().getEntityId());
+    }
+
+    @Test
+    public void movedFileWithChangedContentUpdatesTheSameEntityInPlace() throws Exception {
+        Files.createDirectories(bootstrapDir.resolve("moved"));
+        writeFile("moved/some.yaml", MODEL_YAML);
+        final BootstrapEntity oldRow = ledgerRow("some.yaml", "some.yaml", DigestUtils.sha256Hex("older content"),
+                                                 "model-id-1", "MODEL");
+        when(bootstrapRepository.findByFile("some.yaml")).thenReturn(List.of(oldRow));
+        when(bootstrapRepository.findAllByTenant(TENANT)).thenReturn(List.of(oldRow));
+        stubModelParsing();
+        stubModelNaturalKey("model-id-1");
+        stubModelUpsert("model-id-1");
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals(1, summary.getUpdated());
+        assertEquals(0, summary.getCreated());
+        // the stored entity id is passed through, so the engine updates in place instead of colliding on create
+        verify(fhirConnectManager).upsertModelMapper(any(), eq("model-id-1"), eq("req"));
+        final ArgumentCaptor<BootstrapEntity> captor = ArgumentCaptor.forClass(BootstrapEntity.class);
+        verify(bootstrapRepository, times(1)).save(captor.capture());
+        assertEquals(oldRow.getId(), captor.getValue().getId());
+        assertEquals("moved/some.yaml", captor.getValue().getPath());
+        assertEquals(DigestUtils.sha256Hex(MODEL_YAML), captor.getValue().getContentHash());
+    }
+
+    @Test
+    public void renamedFileAdoptsItsLedgerRowThroughTheNaturalKey() throws Exception {
+        writeFile("renamed.yaml", MODEL_YAML);
+        final BootstrapEntity oldRow = ledgerRow("original.yaml", "original.yaml",
+                                                 DigestUtils.sha256Hex("older content"), "model-id-1", "MODEL");
+        // the file name changed too, so neither the path nor the filename lookup can find the row
+        when(bootstrapRepository.findAllByTenant(TENANT)).thenReturn(List.of(oldRow));
+        stubModelParsing();
+        stubModelNaturalKey("model-id-1");
+        stubModelUpsert("model-id-1");
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals(1, summary.getUpdated());
+        assertEquals(0, summary.getCreated());
+        verify(fhirConnectManager).upsertModelMapper(any(), eq("model-id-1"), eq("req"));
+        assertEquals(oldRow.getId(), saved.get(0).getId());
+        assertEquals("renamed.yaml", saved.get(0).getPath());
+    }
+
+    @Test
+    public void movedContextFileAdoptsItsLedgerRow() throws Exception {
+        Files.createDirectories(bootstrapDir.resolve("moved"));
+        writeFile("moved/some.context.yml", CONTEXT_YAML);
+        final BootstrapEntity oldRow = ledgerRow("some.context.yml", "some.context.yml",
+                                                 DigestUtils.sha256Hex("older content"), "context-id-1", "CONTEXT");
+        when(bootstrapRepository.findByFile("some.context.yml")).thenReturn(List.of(oldRow));
+        when(bootstrapRepository.findAllByTenant(TENANT)).thenReturn(List.of(oldRow));
+
+        final FhirConnectContext parsed = new FhirConnectContext();
+        final Context context = new Context();
+        final ContextTemplate template = new ContextTemplate();
+        template.setId("some.template.v0");
+        context.setTemplate(template);
+        parsed.setContext(context);
+        when(yamlParser.readValue(anyString(), eq(FhirConnectContext.class))).thenReturn(parsed);
+
+        final FhirConnectContextEntity found = new FhirConnectContextEntity();
+        found.setId("context-id-1");
+        when(fhirConnectManager.findContextByTemplateId("some.template.v0")).thenReturn(found);
+        when(fhirConnectManager.upsertContextMapper(any(), any(), anyString())).thenReturn(found);
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals(1, summary.getUpdated());
+        assertEquals(0, summary.getCreated());
+        verify(fhirConnectManager).upsertContextMapper(any(), eq("context-id-1"), eq("req"));
+        assertEquals(oldRow.getId(), saved.get(0).getId());
+        assertEquals("moved/some.context.yml", saved.get(0).getPath());
+    }
+
+    @Test
+    public void movedSubContextFileAdoptsItsLedgerRowByName() throws Exception {
+        Files.createDirectories(bootstrapDir.resolve("moved"));
+        writeFile("moved/sub.context.yml", CONTEXT_YAML);
+        final BootstrapEntity oldRow = ledgerRow("sub.context.yml", "sub.context.yml",
+                                                 DigestUtils.sha256Hex("older content"), "context-id-2", "CONTEXT");
+        when(bootstrapRepository.findByFile("sub.context.yml")).thenReturn(List.of(oldRow));
+        when(bootstrapRepository.findAllByTenant(TENANT)).thenReturn(List.of(oldRow));
+
+        final FhirConnectContext parsed = new FhirConnectContext();
+        final Metadata metadata = new Metadata();
+        metadata.setName("sub-context-name");
+        parsed.setMetadata(metadata);
+        final Context context = new Context();
+        context.setScope("sub");
+        final ContextTemplate template = new ContextTemplate();
+        template.setId("shared.template.v0");
+        context.setTemplate(template);
+        parsed.setContext(context);
+        when(yamlParser.readValue(anyString(), eq(FhirConnectContext.class))).thenReturn(parsed);
+
+        final FhirConnectContextEntity found = new FhirConnectContextEntity();
+        found.setId("context-id-2");
+        when(fhirConnectManager.findContextByName("sub-context-name")).thenReturn(found);
+        when(fhirConnectManager.upsertContextMapper(any(), any(), anyString())).thenReturn(found);
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals(1, summary.getUpdated());
+        assertEquals(0, summary.getCreated());
+        // a sub-context is matched by its name, not its template id, which it may share with its parent
+        verify(fhirConnectManager).findContextByName("sub-context-name");
+        verify(fhirConnectManager, never()).findContextByTemplateId(anyString());
+        verify(fhirConnectManager).upsertContextMapper(any(), eq("context-id-2"), eq("req"));
+        assertEquals(oldRow.getId(), saved.get(0).getId());
+        assertEquals("moved/sub.context.yml", saved.get(0).getPath());
+    }
+
+    @Test
+    public void movedOptFileAdoptsItsLedgerRow() throws Exception {
+        Files.createDirectories(bootstrapDir.resolve("moved"));
+        writeFile("moved/some.opt", "<template/>");
+        final BootstrapEntity oldRow = ledgerRow("some.opt", "some.opt", DigestUtils.sha256Hex("older"),
+                                                 "opt-id-1", "OPT");
+        when(bootstrapRepository.findByFile("some.opt")).thenReturn(List.of(oldRow));
+        when(bootstrapRepository.findAllByTenant(TENANT)).thenReturn(List.of(oldRow));
+
+        final OptEntity found = new OptEntity();
+        found.setId("opt-id-1");
+        when(optManager.templateIdOf(anyString())).thenReturn("some-template");
+        when(optManager.byTemplateIdAndOrganization("some-template")).thenReturn(found);
+        when(optManager.upsert(anyString(), any(), anyString())).thenReturn(found);
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals(1, summary.getUpdated());
+        assertEquals(0, summary.getCreated());
+        verify(optManager).upsert(anyString(), eq("opt-id-1"), eq("req"));
+        assertEquals(oldRow.getId(), saved.get(0).getId());
+        assertEquals("moved/some.opt", saved.get(0).getPath());
+    }
+
+    @Test
+    public void duplicateFileDoesNotAdoptARowWhosePathIsStillOccupied() throws Exception {
+        Files.createDirectories(bootstrapDir.resolve("original"));
+        Files.createDirectories(bootstrapDir.resolve("copy"));
+        writeFile("original/same.yaml", MODEL_YAML);
+        writeFile("copy/same.yaml", MODEL_YAML);
+        final BootstrapEntity row = ledgerRow("original/same.yaml", "same.yaml",
+                                              DigestUtils.sha256Hex(MODEL_YAML), "model-id-1", "MODEL");
+        when(bootstrapRepository.findByPathAndTenant("original/same.yaml", TENANT)).thenReturn(List.of(row));
+        when(bootstrapRepository.findByFile("same.yaml")).thenReturn(List.of(row));
+        when(bootstrapRepository.findAllByTenant(TENANT)).thenReturn(List.of(row));
+        stubModelParsing();
+        stubModelNaturalKey("model-id-1");
+        // the real name-uniqueness guard: a create (null id) for an existing name is rejected
+        when(fhirConnectManager.upsertModelMapper(any(), isNull(), anyString()))
+                .thenThrow(new RequestValidationException("Model mapper with this name some-model already exists",
+                                                          null));
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        // the original is untouched; the duplicate still goes down the create path and fails there, loudly
+        assertEquals(1, summary.getUnchanged());
+        assertEquals(1, summary.getFailed());
+        assertEquals(0, summary.getUpdated());
+        verify(fhirConnectManager, never()).upsertModelMapper(any(), eq("model-id-1"), anyString());
+    }
+
+    @Test
+    public void fileMatchingAnEntityWithoutALedgerRowStillGoesThroughCreate() throws Exception {
+        writeFile("some.yaml", MODEL_YAML);
+        // the entity exists (created outside bootstrap), but no ledger row points at it
+        stubModelParsing();
+        stubModelNaturalKey("model-id-9");
+        stubModelUpsert("model-id-9");
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals(1, summary.getCreated());
+        verify(fhirConnectManager).upsertModelMapper(any(), isNull(), eq("req"));
+    }
+
+    /**
+     * A ledger row as the store would return it, without stubbing any lookup — the tests above stub the
+     * lookups themselves, so a row that must NOT be found by path stays findable only where intended.
+     */
+    private BootstrapEntity ledgerRow(final String path, final String file, final String hash,
+                                      final String entityId, final String entityType) {
+        return withOrganisation(BootstrapEntity.builder()
+                .id(UUID.randomUUID().toString())
+                .file(file)
+                .path(path)
+                .contentHash(hash)
+                .entityId(entityId)
+                .entityType(entityType)
+                .date(new Date())
+                .build(), TENANT);
+    }
+
+    private void stubModelNaturalKey(final String entityId) {
+        final FhirConnectModelEntity found = new FhirConnectModelEntity();
+        found.setId(entityId);
+        when(fhirConnectManager.findModelsByNames(anyList())).thenReturn(List.of(found));
     }
 
     @Test
