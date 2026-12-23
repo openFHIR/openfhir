@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ---
 
 ## Unreleased
+
+## [3.0.9] - 2026-12-23
 ### Security
 - Docker image: Ubuntu's published updates (security and bug fixes) are now installed when the image is built, instead
   of waiting for the next rebuild of `eclipse-temurin:21-jre`. This fixes the `glibc` (CVE-2026-136270) and `shadow`
