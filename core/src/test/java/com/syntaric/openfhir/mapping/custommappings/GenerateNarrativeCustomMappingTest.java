@@ -2,15 +2,21 @@ package com.syntaric.openfhir.mapping.custommappings;
 
 import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
+import com.syntaric.openfhir.mapping.tofhir.ToFhirInstantiator;
+import com.syntaric.openfhir.producers.FhirContextRegistry;
 import org.hl7.fhir.instance.model.api.IBaseResource;
+import org.hl7.fhir.instance.model.api.INarrative;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Reference;
 import org.junit.Assert;
 import org.junit.Test;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Arrays;
 import java.util.List;
 
 public class GenerateNarrativeCustomMappingTest {
@@ -180,5 +186,80 @@ public class GenerateNarrativeCustomMappingTest {
         final IBaseResource result = mapping.getResourceToGenerateNarrativeOf(helper, "Patient.generalPractitioner", Spec.Version.R4, null);
 
         Assert.assertSame(patient, result);
+    }
+
+    // --- generated narrative text: templates that navigate to a resource with x.resource ---
+    // HAPI's model classes have both getResource() and isResource(); the template engine has to call the getter.
+
+    @Test
+    public void testNarrative_diagnosticReportWithObservation_showsObservationCode() {
+        final String report = """
+                {"resourceType": "DiagnosticReport", "status": "final", "code": {"text": "Blood panel"},
+                 "contained": [{"resourceType": "Observation", "id": "hb", "status": "final",
+                                "code": {"text": "Haemoglobin"}}],
+                 "result": [{"reference": "#hb"}]}""";
+
+        assertNarrativeContains("Haemoglobin", report, null);
+    }
+
+    @Test
+    public void testNarrative_diagnosticReportWithUnresolvedResult_isStillGenerated() {
+        final String report = """
+                {"resourceType": "DiagnosticReport", "status": "final", "code": {"text": "Blood panel"},
+                 "result": [{"reference": "Observation/hb"}]}""";
+
+        assertNarrativeContains("Blood panel", report, null);
+    }
+
+    @Test
+    public void testNarrative_customTemplateWithEntryResource_showsEntryCode() {
+        final String bundle = """
+                {"resourceType": "Bundle", "type": "collection",
+                 "entry": [{"resource": {"resourceType": "Observation", "status": "final",
+                                         "code": {"text": "Haemoglobin"}}}]}""";
+
+        assertNarrativeContains("Haemoglobin", bundle, "classpath:narrative/entry-resource.properties");
+    }
+
+    /**
+     * Generates the narrative of the resource on every FHIR version and expects the text in each of them.
+     */
+    private void assertNarrativeContains(final String expected, final String resourceJson,
+                                         final String narrativePropertiesFile) {
+        final List<Spec.Version> versionsWithoutText = Arrays.stream(Spec.Version.values())
+                .filter(version -> {
+                    final String div = generateNarrativeDiv(version, resourceJson, narrativePropertiesFile);
+                    return div == null || !div.contains(expected);
+                })
+                .toList();
+
+        Assert.assertEquals("FHIR versions whose narrative doesn't contain '" + expected + "'",
+                List.of(), versionsWithoutText);
+    }
+
+    private String generateNarrativeDiv(final Spec.Version version, final String resourceJson,
+                                        final String narrativePropertiesFile) {
+        final FhirContextRegistry registry = new FhirContextRegistry();
+        final IBaseResource resource = registry.getContext(version).newJsonParser().parseResource(resourceJson);
+        final INarrative narrative = (INarrative) registry.getContext(version)
+                .getElementDefinition("Narrative").newInstance();
+
+        final MappingHelper helper = Mockito.mock(MappingHelper.class);
+        Mockito.when(helper.getProgrammedMapping()).thenReturn("generateNarrative($resource)");
+        Mockito.when(helper.getGeneratingFhirResource()).thenReturn(resource);
+        // where the narrative ends up is not under test: hand the mapping an empty one to fill
+        final ToFhirInstantiator instantiator = Mockito.mock(ToFhirInstantiator.class);
+        Mockito.when(instantiator.instantiateElement(ArgumentMatchers.eq(helper), ArgumentMatchers.isNull(),
+                ArgumentMatchers.anyInt(), ArgumentMatchers.eq(version.modelPackage()))).thenReturn(narrative);
+
+        final GenerateNarrativeCustomMapping narrativeMapping = new GenerateNarrativeCustomMapping(registry, instantiator);
+        ReflectionTestUtils.setField(narrativeMapping, "narrativePropertiesFile", narrativePropertiesFile);
+        narrativeMapping.applyOpenEhrToFhirMapping(helper, null, null, null, null, null, null, null, null);
+
+        try {
+            return narrative.getDivAsString();
+        } catch (final Exception e) {
+            throw new AssertionError("could not read the narrative on " + version, e);
+        }
     }
 }
