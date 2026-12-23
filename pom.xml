@@ -121,7 +121,9 @@
         <commons-lang3.version>3.22.0</commons-lang3.version> <!-- 3.17.0: CVE-2025-48924 -->
         <log4j2.version>2.25.6</log4j2.version> <!-- 2.24.3: CVE-2026-49844 -->
         <opentelemetry.version>1.69.1</opentelemetry.version> <!-- 1.49.0: CVE-2026-45292, CVE-2026-118259 -->
-        <thymeleaf.version>3.1.8.RELEASE</thymeleaf.version> <!-- 3.1.5 brings in ognl 3.3.4: CVE-2026-113730 -->
+        <!-- thymeleaf stays at the Spring Boot default (3.1.5, with ognl 3.3.4), although ognl has CVE-2026-113730:
+             the ognl of 3.1.8 reads x.resource in a narrative template with HAPI's isResource() instead of
+             getResource(), and the narrative is lost (GenerateNarrativeCustomMappingTest) -->
         <!-- above what Archie, the openEHR SDK and json-schema-validator bring in -->
         <guava.version>33.8.0-jre</guava.version> <!-- 33.4.0-jre: CVE-2026-102554 -->
         <org-json.version>20261213</org-json.version> <!-- 20231013: CVE-2026-59171 -->
