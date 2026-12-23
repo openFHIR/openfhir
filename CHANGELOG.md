@@ -9,12 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 ### Security
-- Bundled libraries upgraded to fix known CVEs, none of them exploitable through the engine:
+- These bundled libraries are upgraded to fix known CVEs, none of them exploitable through the engine:
   - `tomcat` 10.1.63 (CVE-2026-118028)
   - `guava` 33.8.0 (CVE-2026-102554)
   - `json` 20261213 (CVE-2026-59171)
   - `opentelemetry-api` 1.69.1 (CVE-2026-45292, CVE-2026-118259)
-  - `thymeleaf` 3.1.8 with `ognl` 3.4.18 (CVE-2026-113730)
   - `commons-lang3` 3.22.0 (CVE-2025-48924)
   - `log4j-api` 2.25.6 (CVE-2026-49844)
   - `rhino` 1.7.15.1 (CVE-2025-66453)
