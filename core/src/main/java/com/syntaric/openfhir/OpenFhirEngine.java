@@ -1,8 +1,7 @@
 package com.syntaric.openfhir;
 
-import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.fhirpath.IFhirPath;
-import ca.uhn.fhir.parser.IParser;
+import ca.uhn.fhir.parser.DataFormatException;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -36,20 +35,23 @@ import org.apache.commons.lang3.StringUtils;
 import org.ehrbase.openehr.sdk.serialisation.flatencoding.std.umarshal.FlatJsonUnmarshaller;
 import org.ehrbase.openehr.sdk.serialisation.jsonencoding.CanonicalJson;
 import org.ehrbase.openehr.sdk.webtemplate.model.WebTemplate;
+import org.hl7.fhir.instance.model.api.IAnyResource;
+import org.hl7.fhir.instance.model.api.IBase;
 import org.hl7.fhir.instance.model.api.IBaseBundle;
-import org.hl7.fhir.r4.model.Base;
-import org.hl7.fhir.r4.model.Bundle;
-import org.hl7.fhir.r4.model.Resource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 @Slf4j
 public class OpenFhirEngine {
+
+    private static final String NO_CONTEXT_FOR_FHIR =
+            "Couldn't find any Context mapper for the given Resource. Make sure at least one Context mapper exists where incoming Resource.meta.profile matched any one of your context mappers (context.profile.url).";
 
     private final ToOpenEhr fhirToOpenEhr;
     private final ToFhir openEhrToFhir;
@@ -97,10 +99,16 @@ public class OpenFhirEngine {
     /**
      * Returns context for when mapping from FHIR to openEHR, where context is either gotten from the provided
      * templateId, or if none is provided, it will loop through all user's contexts and try to apply
-     * fhir condition on them.
+     * fhir condition on them. Each context is tried on the FHIR version it declares; one whose version can not read
+     * the resource does not match it. When none matches, or only one without a profile is left to take the resource,
+     * the versions that could not read it are reported, as a context of theirs may be the one that was meant.
+     *
+     * @throws DataFormatException      if no context's version can read the resource
+     * @throws IllegalArgumentException if no context takes the resource
      */
     private FhirConnectContextEntity getContextForFhir(final String templateId,
-                                                       final String incomingFhirResource) {
+                                                       final String incomingFhirResource,
+                                                       final MappingIssueCollector issueCollector) {
         log.debug("Getting context for template {}", templateId);
         if (StringUtils.isNotBlank(templateId)) {
             return fhirConnectManager.findContextByTemplateId(templateId);
@@ -109,12 +117,26 @@ public class OpenFhirEngine {
 
         FhirConnectContextEntity fallbackContext = null;
 
-        final Resource resource = parseIncomingFhirResource(incomingFhirResource, fhirContextRegistry.getDefaultContext());
+        // each version a context declares is in one of the two: the resource as read on it, or why it can not be read
+        final Map<Spec.Version, IAnyResource> resourceByVersion = new EnumMap<>(Spec.Version.class);
+        final Map<Spec.Version, DataFormatException> unreadable = new LinkedHashMap<>();
         for (final FhirConnectContextEntity context : allUserContexts) {
             if (context.getFhirConnectContext().getContext().isSubContext()) {
                 continue; // a sub-context is never a root, it is only entered via slotContext
             }
-            final String resourceType = resource.getResourceType().name();
+            final Spec.Version fhirVersion = getFhirVersion(context);
+            if (!resourceByVersion.containsKey(fhirVersion) && !unreadable.containsKey(fhirVersion)) {
+                try {
+                    resourceByVersion.put(fhirVersion, parseIncomingFhirResource(incomingFhirResource, fhirVersion));
+                } catch (final DataFormatException e) {
+                    unreadable.put(fhirVersion, e);
+                }
+            }
+            final IAnyResource resource = resourceByVersion.get(fhirVersion);
+            if (resource == null) {
+                continue;
+            }
+            final String resourceType = resource.fhirType();
             final List<Condition> conditions = getContextConditions(
                     context.getFhirConnectContext().getContext().getProfile().getUrl(),
                     resourceType);
@@ -123,8 +145,8 @@ public class OpenFhirEngine {
                 continue;
             }
             for (Condition condition : conditions) {
-                final IFhirPath fhirPath = fhirContextRegistry.getDefaultFhirPath();
-                if (fhirConditionEvaluator.resourcePassesCondition(condition, resource, fhirPath, Base.class)) {
+                final IFhirPath fhirPath = fhirContextRegistry.getFhirPath(fhirVersion);
+                if (fhirConditionEvaluator.resourcePassesCondition(condition, resource, fhirPath, IBase.class)) {
                     // mapper matches this Resource, it can handle it
                     log.info(
                             "Found a relevant context ({}) for this input fhir Resource. If there are more relevant other than this one, others will be ignored as this was the first one found.",
@@ -136,8 +158,28 @@ public class OpenFhirEngine {
         }
         if (fallbackContext != null) {
             log.warn("Returning a fallback context for this input fhir Resource {}", fallbackContext.getId());
+            if (!unreadable.isEmpty()) {
+                final String diagnostics = "No Context mapper matches the profile of the given Resource, so one without "
+                        + "a profile was used." + describeUnreadable(unreadable);
+                log.warn(diagnostics);
+                issueCollector.addWarning(diagnostics);
+            }
+            return fallbackContext;
         }
-        return fallbackContext;
+        if (resourceByVersion.isEmpty() && !unreadable.isEmpty()) {
+            // no context's version can read the input: that is what is wrong, not a missing context
+            throw unreadable.values().iterator().next();
+        }
+        final String logMsg = NO_CONTEXT_FOR_FHIR + describeUnreadable(unreadable);
+        log.error(logMsg);
+        throw new IllegalArgumentException(logMsg);
+    }
+
+    private static String describeUnreadable(final Map<Spec.Version, DataFormatException> unreadable) {
+        return unreadable.entrySet().stream()
+                .map(entry -> String.format(" Context mappers for %s were not tried, as the Resource can not be read as %s: %s.",
+                        entry.getKey(), entry.getKey(), entry.getValue().getMessage()))
+                .collect(Collectors.joining());
     }
 
     private List<Condition> getContextConditions(final String profileUrl, final String resourceType) {
@@ -240,12 +282,10 @@ public class OpenFhirEngine {
                             final MappingCallContext callContext, final MappingIssueCollector issueCollector) {
         // get context and operational template
         final FhirConnectContextEntity fhirConnectContext = getContextForFhir(incomingTemplateId,
-                incomingFhirResource);
+                incomingFhirResource, issueCollector);
         if (fhirConnectContext == null) {
-            final String logMsg =
-                    "Couldn't find any Context mapper for the given Resource. Make sure at least one Context mapper exists where incoming Resource.meta.profile matched any one of your context mappers (context.profile.url).";
-            log.error(logMsg);
-            throw new IllegalArgumentException(logMsg);
+            log.error(NO_CONTEXT_FOR_FHIR);
+            throw new IllegalArgumentException(NO_CONTEXT_FOR_FHIR);
         }
         final String templateIdToUse = fhirConnectContext.getFhirConnectContext().getContext().getTemplate().getId();
 
@@ -258,7 +298,7 @@ public class OpenFhirEngine {
         notifyBeforeMapping(mappingEvent);
 
         final Spec.Version fhirVersion = getFhirVersion(fhirConnectContext);
-        final Resource resource = parseIncomingFhirResource(incomingFhirResource, fhirContextRegistry.getContext(fhirVersion));
+        final IAnyResource resource = parseIncomingFhirResource(incomingFhirResource, fhirVersion);
 
         final WebTemplate webTemplate = resolveWebTemplate(templateIdToUse);
 
@@ -283,13 +323,12 @@ public class OpenFhirEngine {
         return mapped;
     }
 
-    private Resource parseIncomingFhirResource(final String incomingFhirResource, final FhirContext fhirContext) {
-        final IParser parser = fhirContext.newJsonParser();
-        try {
-            return parser.parseResource(Bundle.class, incomingFhirResource);
-        } catch (final Exception e) {
-            return (Resource) parser.parseResource(incomingFhirResource);
-        }
+    /**
+     * Reads the incoming Bundle or single Resource into the model classes of the given FHIR version.
+     */
+    private IAnyResource parseIncomingFhirResource(final String incomingFhirResource, final Spec.Version fhirVersion) {
+        return (IAnyResource) fhirContextRegistry.getContext(fhirVersion).newJsonParser()
+                .parseResource(incomingFhirResource);
     }
 
     private Spec.Version getFhirVersion(final FhirConnectContextEntity contextEntity) {

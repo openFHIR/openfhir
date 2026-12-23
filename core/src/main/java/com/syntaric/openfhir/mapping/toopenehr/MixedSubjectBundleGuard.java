@@ -1,18 +1,21 @@
 package com.syntaric.openfhir.mapping.toopenehr;
 
+import ca.uhn.fhir.context.BaseRuntimeChildDefinition;
+import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.util.BundleUtil;
+import ca.uhn.fhir.util.FhirTerser;
 import com.syntaric.openfhir.operations.MappingIssueCollector;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.hl7.fhir.r4.model.Base;
-import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.instance.model.api.IBase;
+import org.hl7.fhir.instance.model.api.IBaseBundle;
+import org.hl7.fhir.instance.model.api.IBaseReference;
+import org.hl7.fhir.instance.model.api.IBaseResource;
+import org.hl7.fhir.instance.model.api.IIdType;
 import org.hl7.fhir.r4.model.IdType;
-import org.hl7.fhir.r4.model.Patient;
-import org.hl7.fhir.r4.model.Property;
-import org.hl7.fhir.r4.model.Reference;
-import org.hl7.fhir.r4.model.Resource;
 
 /**
  * Detects Bundles whose entries refer to more than one subject before the {@code $toopenehr} mapping runs.
@@ -39,36 +42,36 @@ public final class MixedSubjectBundleGuard {
      * Inspects the Bundle's entries and reports a {@code multiple-matches} warning on the collector when
      * the entries reference more than one distinct subject, or the Bundle carries more than one Patient
      * entry. Never throws and never mutates the Bundle.
+     *
+     * @param fhirContext the FHIR context of the Bundle's own FHIR version
      */
-    public static void check(final Bundle bundle, final MappingIssueCollector issueCollector) {
+    public static void check(final FhirContext fhirContext, final IBaseBundle bundle,
+                             final MappingIssueCollector issueCollector) {
+        final FhirTerser terser = fhirContext.newTerser();
         final Set<String> subjectKeys = new LinkedHashSet<>();
         final Set<String> patientEntryKeys = new LinkedHashSet<>();
         int patientEntryCount = 0;
 
-        for (final Bundle.BundleEntryComponent entry : bundle.getEntry()) {
-            final Resource resource = entry.getResource();
-            if (resource == null) {
-                continue;
-            }
-            if (resource instanceof Patient) {
+        for (final IBaseResource resource : BundleUtil.toListOfResources(fhirContext, bundle)) {
+            if ("Patient".equals(resource.fhirType())) {
                 patientEntryCount++;
                 if (!resource.getIdElement().isEmpty()) {
-                    final IdType unqualified = resource.getIdElement().toUnqualifiedVersionless();
+                    final IIdType unqualified = resource.getIdElement().toUnqualifiedVersionless();
                     patientEntryKeys.add(unqualified.hasResourceType()
                                                  ? unqualified.getValue()
                                                  : "Patient/" + unqualified.getIdPart());
                 }
                 continue;
             }
-            for (final Property property : resource.children()) {
-                if (!SUBJECT_CHILD_NAMES.contains(property.getName())
-                        || property.getTypeCode() == null
-                        || !property.getTypeCode().startsWith("Reference")) {
+            for (final String childName : SUBJECT_CHILD_NAMES) {
+                final BaseRuntimeChildDefinition child = fhirContext.getResourceDefinition(resource)
+                        .getChildByName(childName);
+                if (child == null) {
                     continue;
                 }
-                for (final Base value : property.getValues()) {
-                    if (value instanceof Reference reference) {
-                        final String key = subjectKey(reference);
+                for (final IBase value : child.getAccessor().getValues(resource)) {
+                    if (value instanceof IBaseReference reference) {
+                        final String key = subjectKey(terser, reference);
                         if (key != null) {
                             subjectKeys.add(key);
                         }
@@ -98,7 +101,7 @@ public final class MixedSubjectBundleGuard {
         message.append(". One Bundle maps to one Composition committed to one EHR/subject — the engine cannot "
                                + "partition entries per patient, so all entries were folded into a single "
                                + "Composition. Partition the Bundle per subject before invoking $toopenehr.");
-        if (bundle.getType() == Bundle.BundleType.SEARCHSET) {
+        if ("searchset".equals(BundleUtil.getBundleType(fhirContext, bundle))) {
             message.append(" This Bundle is a searchset; search results commonly span patients — split the "
                                    + "searchset per subject and submit one Bundle per patient.");
         }
@@ -113,14 +116,15 @@ public final class MixedSubjectBundleGuard {
      * otherwise {@code system|value} of an identifier-only reference. Display-only and empty references have
      * no comparable identity and yield {@code null}.
      */
-    private static String subjectKey(final Reference reference) {
-        final String literal = normalizeReference(reference.getReference());
+    private static String subjectKey(final FhirTerser terser, final IBaseReference reference) {
+        final String literal = normalizeReference(reference.getReferenceElement().getValue());
         if (literal != null) {
             return literal;
         }
-        if (reference.hasIdentifier() && StringUtils.isNotBlank(reference.getIdentifier().getValue())) {
-            return StringUtils.defaultString(reference.getIdentifier().getSystem())
-                    + "|" + reference.getIdentifier().getValue();
+        final String identifier = terser.getSinglePrimitiveValueOrNull(reference, "identifier.value");
+        if (StringUtils.isNotBlank(identifier)) {
+            return StringUtils.defaultString(terser.getSinglePrimitiveValueOrNull(reference, "identifier.system"))
+                    + "|" + identifier;
         }
         return null;
     }

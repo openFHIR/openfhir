@@ -1,6 +1,13 @@
 package com.syntaric.openfhir.mapping.toopenehr;
 
+import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.util.BundleBuilder;
+import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.producers.FhirContextRegistry;
+import org.hl7.fhir.instance.model.api.IAnyResource;
+import org.hl7.fhir.instance.model.api.IBase;
+import org.hl7.fhir.instance.model.api.IBaseReference;
+import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Observation;
 import org.hl7.fhir.r4.model.Patient;
@@ -66,5 +73,32 @@ public class BundleReferenceLinkingTest {
         new ToOpenEhrPrePostProcessor(new FhirContextRegistry()).preProcess(null, bundle);
 
         Assert.assertSame(patient, observation.getSubject().getResource());
+    }
+
+    /** On every FHIR version, not just R4 (#188): by fullUrl, and by id with and without a leading '#'. */
+    @Test
+    public void referencesAreLinkedOnEveryFhirVersion() {
+        final FhirContextRegistry registry = new FhirContextRegistry();
+        for (final Spec.Version version : Spec.Version.values()) {
+            final FhirContext ctx = registry.getContext(version);
+            for (final String reference : new String[]{"urn:uuid:p1", "Patient/p1", "#Patient/p1"}) {
+                final IBaseResource patient = ctx.newJsonParser().parseResource("{\"resourceType\": \"Patient\"}");
+                patient.setId("Patient/p1");
+                final IBaseResource observation = ctx.newJsonParser().parseResource(
+                        "{\"resourceType\": \"Observation\", \"subject\": {\"reference\": \"" + reference + "\"}}");
+                final BundleBuilder bundle = new BundleBuilder(ctx);
+                bundle.addToEntry(bundle.addEntry(), "resource", observation);
+                bundle.addEntry(); // an entry without a resource, as in a transaction's DELETE
+                final IBase patientEntry = bundle.addEntry();
+                bundle.addToEntry(patientEntry, "fullUrl", bundle.newPrimitive("uri", "urn:uuid:p1"));
+                bundle.addToEntry(patientEntry, "resource", patient);
+
+                new ToOpenEhrPrePostProcessor(registry).preProcess(null, (IAnyResource) bundle.getBundle());
+
+                final IBaseReference subject = ctx.newTerser()
+                        .getAllPopulatedChildElementsOfType(observation, IBaseReference.class).get(0);
+                Assert.assertSame(version + " " + reference, patient, subject.getResource());
+            }
+        }
     }
 }

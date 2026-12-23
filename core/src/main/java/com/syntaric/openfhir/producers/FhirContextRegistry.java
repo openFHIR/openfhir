@@ -85,7 +85,9 @@ public class FhirContextRegistry implements SmartInitializingSingleton {
             case R4B:
                 return FhirContext.forR4B();
             case R5:
-                return FhirContext.forR5();
+                final FhirContext r5 = FhirContext.forR5();
+                r5.setValidationSupport(new R5StructureDefinitions(r5));
+                return r5;
             case R4:
             default:
                 return FhirContext.forR4();

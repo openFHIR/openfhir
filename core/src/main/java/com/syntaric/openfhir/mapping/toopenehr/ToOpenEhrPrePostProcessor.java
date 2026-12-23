@@ -1,23 +1,23 @@
 package com.syntaric.openfhir.mapping.toopenehr;
 
 import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.util.BundleUtil;
 import ca.uhn.fhir.util.FhirTerser;
 import com.google.gson.JsonObject;
 import com.nedap.archie.rm.composition.Composition;
 import com.nedap.archie.rm.datatypes.CodePhrase;
 import com.nedap.archie.rm.generic.PartySelf;
 import com.nedap.archie.rm.support.identification.TerminologyId;
-import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
 import com.syntaric.openfhir.producers.FhirContextRegistry;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.hl7.fhir.instance.model.api.IAnyResource;
-import org.hl7.fhir.r4.model.Bundle;
-import org.hl7.fhir.r4.model.Bundle.BundleEntryComponent;
-import org.hl7.fhir.r4.model.Reference;
-import org.hl7.fhir.r4.model.Resource;
+import org.hl7.fhir.instance.model.api.IBaseBundle;
+import org.hl7.fhir.instance.model.api.IBaseReference;
+import org.hl7.fhir.instance.model.api.IBaseResource;
 @Slf4j
 public class ToOpenEhrPrePostProcessor implements ToOpenEhrPrePostProcessorInterface {
 
@@ -48,16 +48,10 @@ public class ToOpenEhrPrePostProcessor implements ToOpenEhrPrePostProcessorInter
 
     @Override
     public void preProcess(final FhirConnectContext context, final IAnyResource startingResource) {
-        if(startingResource instanceof Bundle bundle) {
-            fixReferencedResources(bundle, fhirContextRegistry.getContext(getVersion(context)));
+        if (startingResource instanceof IBaseBundle bundle) {
+            fixReferencedResources(bundle, fhirContextRegistry.getContext(
+                    FhirContextRegistry.specVersionOf(bundle.getStructureFhirVersionEnum())));
         }
-    }
-
-    private Spec.Version getVersion(final FhirConnectContext context) {
-        if (context != null && context.getSpec() != null && context.getSpec().getVersion() != null) {
-            return context.getSpec().getVersion();
-        }
-        return Spec.Version.R4;
     }
 
     /**
@@ -65,14 +59,22 @@ public class ToOpenEhrPrePostProcessor implements ToOpenEhrPrePostProcessorInter
      * because our resolve() only works if reference has a contains, see FhirProducer setEvaluationContext on
      * fhirPath
      */
-    private void fixReferencedResources(final Bundle bundle, final FhirContext fhirContext) {
-        bundle.getEntry().forEach(entry -> {
-            final FhirTerser fhirTerser = fhirContext.newTerser();
-            final List<Reference> allReferences = fhirTerser.getAllPopulatedChildElementsOfType(
-                    entry.getResource(), Reference.class);
+    private void fixReferencedResources(final IBaseBundle bundle, final FhirContext fhirContext) {
+        final FhirTerser fhirTerser = fhirContext.newTerser();
+        // the entries that have a resource, each with its fullUrl
+        final List<Pair<String, IBaseResource>> entries = BundleUtil
+                .getBundleEntryFullUrlsAndResources(fhirContext, bundle).stream()
+                .filter(entry -> entry.getRight() != null)
+                .toList();
+        for (final Pair<String, IBaseResource> entry : entries) {
+            final List<IBaseReference> allReferences = fhirTerser.getAllPopulatedChildElementsOfType(
+                    entry.getRight(), IBaseReference.class);
             // check if they're resolveable from within the Bundle
-            for (final Reference aReference : allReferences) {
-                final String referenceString = aReference.getReference();
+            for (final IBaseReference aReference : allReferences) {
+                final String referenceString = aReference.getReferenceElement().getValue();
+                if (StringUtils.isBlank(referenceString)) {
+                    continue;
+                }
                 if (aReference.getResource() != null) {
                     // is ok
                     if (referenceString.startsWith("#")) {
@@ -80,26 +82,29 @@ public class ToOpenEhrPrePostProcessor implements ToOpenEhrPrePostProcessorInter
                     }
                     continue;
                 }
-                if (StringUtils.isBlank(referenceString)) {
-                    continue;
-                }
-                // inside a Bundle a reference points at an entry's fullUrl; the resource id is matched only when no
-                // fullUrl does
-                final Resource referencedResource = bundle.getEntry().stream()
-                        .filter(en -> en.getResource() != null && referenceString.equals(en.getFullUrl()))
-                        .map(BundleEntryComponent::getResource)
-                        .findFirst()
-                        .orElseGet(() -> bundle.getEntry().stream()
-                                .filter(en -> en.getResource() != null && en.getResource().getId() != null && (
-                                        en.getResource().getId().equals(referenceString)
-                                                || en.getResource().getId().equals(referenceString.replace("#", ""))))
-                                .map(BundleEntryComponent::getResource)
-                                .findAny().orElse(null));
+                final IBaseResource referencedResource = findReferenced(entries, referenceString);
                 if (referenceString.startsWith("#")) {
                     aReference.setReference(referenceString.substring(1));
                 }
                 aReference.setResource(referencedResource);
             }
-        });
+        }
+    }
+
+    /**
+     * Inside a Bundle a reference points at an entry's fullUrl; the resource id is matched only when no fullUrl does.
+     */
+    private IBaseResource findReferenced(final List<Pair<String, IBaseResource>> entries, final String reference) {
+        return entries.stream()
+                .filter(entry -> reference.equals(entry.getLeft()))
+                .findFirst()
+                .or(() -> entries.stream()
+                        .filter(entry -> {
+                            final String id = entry.getRight().getIdElement().getValue();
+                            return id != null && (id.equals(reference) || id.equals(reference.replace("#", "")));
+                        })
+                        .findFirst())
+                .map(Pair::getRight)
+                .orElse(null);
     }
 }

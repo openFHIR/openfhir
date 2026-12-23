@@ -31,7 +31,6 @@ import org.hl7.fhir.instance.model.api.IBaseReference;
 import org.hl7.fhir.instance.model.api.IPrimitiveType;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.DateTimeType;
-import org.hl7.fhir.r4.model.PrimitiveType;
 import org.hl7.fhir.r4.model.StringType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -934,7 +933,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
             return false;
         }
         return results.stream().allMatch(result -> {
-            if (!(result instanceof PrimitiveType<?> primitiveType)) {
+            if (!(result instanceof IPrimitiveType<?> primitiveType)) {
                 return false;
             }
             return StringUtils.isBlank(primitiveType.getValueAsString());

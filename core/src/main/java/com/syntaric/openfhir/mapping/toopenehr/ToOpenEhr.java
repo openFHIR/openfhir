@@ -155,10 +155,11 @@ public class ToOpenEhr {
 
         prePostProcessor.preProcess(context, resource);
 
-        if (resource instanceof Bundle bundle) {
+        if (resource instanceof IBaseBundle bundle) {
             // one Bundle → one Composition → one EHR/subject; a mixed-subject Bundle cannot be
             // partitioned here (subject is EHR context, external to the Composition), so warn — never block
-            MixedSubjectBundleGuard.check(bundle, issueCollector);
+            MixedSubjectBundleGuard.check(fhirContextRegistry.getContext(FhirContextRegistry.specVersionOf(
+                    bundle.getStructureFhirVersionEnum())), bundle, issueCollector);
         }
 
         /**
