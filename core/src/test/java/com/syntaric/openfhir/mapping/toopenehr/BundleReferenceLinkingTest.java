@@ -15,6 +15,7 @@ import org.hl7.fhir.r4.model.Reference;
 import org.junit.Assert;
 import org.junit.Test;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -75,7 +76,7 @@ public class BundleReferenceLinkingTest {
         Assert.assertSame(patient, observation.getSubject().getResource());
     }
 
-    /** On every FHIR version, not just R4 (#188): by fullUrl, and by id with and without a leading '#'. */
+    /** On every FHIR version (#188), so that resolve() finds it: by fullUrl, and by id with and without a '#'. */
     @Test
     public void referencesAreLinkedOnEveryFhirVersion() {
         final FhirContextRegistry registry = new FhirContextRegistry();
@@ -98,6 +99,8 @@ public class BundleReferenceLinkingTest {
                 final IBaseReference subject = ctx.newTerser()
                         .getAllPopulatedChildElementsOfType(observation, IBaseReference.class).get(0);
                 Assert.assertSame(version + " " + reference, patient, subject.getResource());
+                Assert.assertEquals("resolve() on " + version + " " + reference, List.of(patient),
+                        registry.getFhirPath(version).evaluate(observation, "subject.resolve()", IBase.class));
             }
         }
     }

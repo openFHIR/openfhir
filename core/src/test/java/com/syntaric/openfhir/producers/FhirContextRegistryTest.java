@@ -15,7 +15,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.hl7.fhir.instance.model.api.IBase;
+import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Building a FHIRPath engine parses every StructureDefinition of its FHIR version. A cold instance hit by a burst
@@ -34,6 +38,20 @@ class FhirContextRegistryTest {
 
         assertInstanceOf(R5StructureDefinitions.class, support);
         assertNotNull(support.fetchStructureDefinition("http://hl7.org/fhir/StructureDefinition/Observation|5.0.0"));
+    }
+
+    /** From R4 on, a cast needs the version's StructureDefinitions: without them the type is not valid (HAPI-2154). */
+    @ParameterizedTest
+    @EnumSource(Spec.Version.class)
+    void castsAreEvaluatedOnEveryVersion(final Spec.Version version) {
+        final FhirContextRegistry registry = new FhirContextRegistry();
+        final IBaseResource observation = registry.getContext(version).newJsonParser().parseResource("""
+                {"resourceType": "Observation", "subject": {"display": "Ana"}, "valueQuantity": {"value": 5}}""");
+        final IFhirPath fhirPath = registry.getFhirPath(version);
+
+        assertEquals(1, fhirPath.evaluate(observation, "value.as(Quantity)", IBase.class).size());
+        assertEquals(0, fhirPath.evaluate(observation, "value.as(CodeableConcept)", IBase.class).size());
+        assertEquals(1, fhirPath.evaluate(observation, "subject.as(Reference)", IBase.class).size());
     }
 
     @Test

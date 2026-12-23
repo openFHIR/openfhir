@@ -1,0 +1,17 @@
+grammar: FHIRConnect/v0.0.1
+type: context
+metadata:
+  name: "Blood Pressure from an Observation"
+  version: 0.0.1a
+spec:
+  system: FHIR
+  version: R4
+
+context:
+  profile:
+    url: "Observation"
+  template:
+    id: "Blood Pressure"
+  archetypes:
+    - "OBSERVATION.blood_pressure.v2"
+  start: "OBSERVATION.blood_pressure.v2"

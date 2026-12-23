@@ -154,10 +154,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   R4B or R5. The input is now read on the context's `spec.version` (#188)
   - without a `templateId`, each context is tried on its own version, and one whose version cannot read the input is
     skipped. If then no context matches, the error says why those were skipped; if a context without a profile takes
-    the input, a warning does. If there is an R5 context, a node's first such call loads the R5 package, even for R4
-    input
+    the input, a warning does. If there is an R4B or R5 context, a node's first such call loads the definitions of
+    that version, even for R4 input
   - on those versions too, references between the Bundle's entries are resolved, a Bundle of more than one subject
     is reported, and a primitive with only a `data-absent-reason` becomes a null flavour
+- FHIRPath on R4B failed for every cast to a FHIR type, such as `as(Quantity)` (`HAPI-2154: The type FHIR.Quantity is
+  not valid`), as the R4B StructureDefinitions were missing. They are now included, which makes the engine about 4 MB
+  larger, and loaded on a node's first R4B mapping (#188)
+- `resolve()` found nothing on STU3, so a mapping that follows a reference was dropped without a warning (#188)
 - a `fhirCondition` with the operator `type` failed the mapping with a `ClassCastException` on STU3, R4B and R5, in
   both directions, and let every type through for an element behind a reference (`resolve()`). On STU3 it let every
   type through for any other element too, so a mapping that ran there despite its condition is now skipped (#188)

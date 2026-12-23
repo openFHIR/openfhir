@@ -3,6 +3,8 @@ package com.syntaric.openfhir.util;
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.fhirpath.IFhirPath;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.syntaric.openfhir.producers.FhirContextRegistry;
+import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.fc.schema.model.Condition;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import java.util.List;
@@ -362,7 +364,7 @@ public class FhirConditionEvaluatorTest {
         observation.setCode(new org.hl7.fhir.dstu3.model.CodeableConcept()
                 .addCoding(new org.hl7.fhir.dstu3.model.Coding().setCode("85354-9")));
 
-        final IFhirPath stu3FhirPath = new org.hl7.fhir.dstu3.hapi.fluentpath.FhirPathDstu3(FhirContext.forDstu3());
+        final IFhirPath stu3FhirPath = new FhirContextRegistry().getFhirPath(Spec.Version.STU3);
 
         final Condition matching = condition("Observation.code.coding", List.of("code"), "one of",
                 List.of("85354-9"));

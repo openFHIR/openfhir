@@ -2392,6 +2392,461 @@
    ]
   },
   {
+   "name": "FHIR versions (issue #188)",
+   "item": [
+    {
+     "name": "Put the context on STU3",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "pm.test(\"The context mapper is on STU3\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    pm.expect(pm.response.json().spec.version).to.eql('STU3');",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [],
+      "body": {
+       "mode": "raw",
+       "raw": "grammar: FHIRConnect/v0.0.1\ntype: context\nmetadata:\n  name: \"Growth chart\"\n  version: 0.0.1a\nspec:\n  system: FHIR\n  version: STU3\n\ncontext:\n  profile:\n    url: \"\"\n  template:\n    id: \"Growth chart\"\n  archetypes:\n    - \"OBSERVATION.head_circumference.v1\"\n  start: \"OBSERVATION.head_circumference.v1\"",
+       "options": {
+        "raw": {
+         "language": "text"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/fc/context/{{context_id}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "fc",
+        "context",
+        "{{context_id}}"
+       ]
+      }
+     },
+     "response": []
+    },
+    {
+     "name": "Put the head circumference mapper on STU3",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "pm.test(\"The model mapper is on STU3\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    pm.expect(pm.response.json().spec.version).to.eql('STU3');",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [],
+      "body": {
+       "mode": "raw",
+       "raw": "grammar: FHIRConnect/v0.0.1\ntype: model\nmetadata:\n  name: \"OBSERVATION.head_circumference.v1\"\n  version: 0.0.1a\nspec:\n  system: FHIR\n  version: STU3\n  openEhrConfig:\n    archetype: \"openEHR-EHR-OBSERVATION.head_circumference.v1\"\n  fhirConfig:\n    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation\n\nmappings:\n\n  - name: \"cast\"\n    with:\n      fhir: \"$resource.value.as(Quantity)\"\n      openehr: \"$archetype/data[at0001]/events[at0010]/data[at0003]/items[at0004]\"\n\n  - name: \"inlineResolve\"\n    with:\n      fhir: \"$resource.subject.resolve().name.text\"\n      openehr: \"$archetype/data[at0001]/events[at0010]/data[at0003]/items[at0007]\"\n\n  - name: \"reference\"\n    with:\n      fhir: \"$resource.subject\"\n      openehr: \"$reference\"\n    reference:\n      resourceType: \"Patient\"\n      mappings:\n        - name: \"patientName\"\n          with:\n            fhir: \"name.text\"\n            openehr: \"$archetype/data[at0001]/events[at0010]/state[at0008]/items[at0009]\"",
+       "options": {
+        "raw": {
+         "language": "text"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/fc/model/{{model_id}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "fc",
+        "model",
+        "{{model_id}}"
+       ]
+      }
+     },
+     "response": []
+    },
+    {
+     "name": "$toopenehr on STU3",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "// Runs against the packaged engine on purpose: what HAPI needs to evaluate FHIRPath on a version can be on the",
+         "// classpath of the unit tests and missing here. The start archetype maps an Observation, so ofType()/is, as()",
+         "// and resolve() are all evaluated.",
+         "pm.test(\"$toopenehr on STU3 maps a cast and both kinds of reference\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    const response = pm.response.json();",
+         "    const composition = response.parameter.find(p => p.name === \"composition\");",
+         "    pm.expect(composition, \"no composition parameter in response\").to.not.be.undefined;",
+         "    const flat = JSON.parse(composition.valueString);",
+         "    const event = \"growth_chart/head_circumference/any_event:0/\";",
+         "    pm.expect(flat[event + \"head_circumference|magnitude\"], \"as(Quantity)\").to.eql(52.0);",
+         "    pm.expect(flat[event + \"comment\"], \"resolve()\").to.eql(\"Ana\");",
+         "    pm.expect(flat[event + \"confounding_factors:0\"], \"reference mapping\").to.eql(\"Ana\");",
+         "    pm.expect(response.parameter.find(p => p.name === \"outcome\"), \"no OperationOutcome expected\").to.be.undefined;",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/fhir+json"
+       }
+      ],
+      "body": {
+       "mode": "raw",
+       "raw": "{\n    \"resourceType\": \"Bundle\",\n    \"type\": \"collection\",\n    \"entry\": [\n        {\n            \"fullUrl\": \"urn:uuid:p1\",\n            \"resource\": {\n                \"resourceType\": \"Patient\",\n                \"name\": [\n                    {\n                        \"text\": \"Ana\"\n                    }\n                ]\n            }\n        },\n        {\n            \"resource\": {\n                \"resourceType\": \"Observation\",\n                \"status\": \"final\",\n                \"code\": {\n                    \"coding\": [\n                        {\n                            \"code\": \"8287-5\"\n                        }\n                    ]\n                },\n                \"subject\": {\n                    \"reference\": \"urn:uuid:p1\"\n                },\n                \"valueQuantity\": {\n                    \"value\": 52,\n                    \"unit\": \"cm\"\n                }\n            }\n        }\n    ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/$toopenehr?templateId=Growth chart&format=flat",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "$toopenehr"
+       ],
+       "query": [
+        {
+         "key": "templateId",
+         "value": "Growth chart"
+        },
+        {
+         "key": "format",
+         "value": "flat"
+        }
+       ]
+      }
+     },
+     "response": []
+    },
+    {
+     "name": "Put the context on R4B",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "pm.test(\"The context mapper is on R4B\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    pm.expect(pm.response.json().spec.version).to.eql('R4B');",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [],
+      "body": {
+       "mode": "raw",
+       "raw": "grammar: FHIRConnect/v0.0.1\ntype: context\nmetadata:\n  name: \"Growth chart\"\n  version: 0.0.1a\nspec:\n  system: FHIR\n  version: R4B\n\ncontext:\n  profile:\n    url: \"\"\n  template:\n    id: \"Growth chart\"\n  archetypes:\n    - \"OBSERVATION.head_circumference.v1\"\n  start: \"OBSERVATION.head_circumference.v1\"",
+       "options": {
+        "raw": {
+         "language": "text"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/fc/context/{{context_id}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "fc",
+        "context",
+        "{{context_id}}"
+       ]
+      }
+     },
+     "response": []
+    },
+    {
+     "name": "Put the head circumference mapper on R4B",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "pm.test(\"The model mapper is on R4B\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    pm.expect(pm.response.json().spec.version).to.eql('R4B');",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [],
+      "body": {
+       "mode": "raw",
+       "raw": "grammar: FHIRConnect/v0.0.1\ntype: model\nmetadata:\n  name: \"OBSERVATION.head_circumference.v1\"\n  version: 0.0.1a\nspec:\n  system: FHIR\n  version: R4B\n  openEhrConfig:\n    archetype: \"openEHR-EHR-OBSERVATION.head_circumference.v1\"\n  fhirConfig:\n    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation\n\nmappings:\n\n  - name: \"cast\"\n    with:\n      fhir: \"$resource.value.as(Quantity)\"\n      openehr: \"$archetype/data[at0001]/events[at0010]/data[at0003]/items[at0004]\"\n\n  - name: \"inlineResolve\"\n    with:\n      fhir: \"$resource.subject.resolve().name.text\"\n      openehr: \"$archetype/data[at0001]/events[at0010]/data[at0003]/items[at0007]\"\n\n  - name: \"reference\"\n    with:\n      fhir: \"$resource.subject\"\n      openehr: \"$reference\"\n    reference:\n      resourceType: \"Patient\"\n      mappings:\n        - name: \"patientName\"\n          with:\n            fhir: \"name.text\"\n            openehr: \"$archetype/data[at0001]/events[at0010]/state[at0008]/items[at0009]\"",
+       "options": {
+        "raw": {
+         "language": "text"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/fc/model/{{model_id}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "fc",
+        "model",
+        "{{model_id}}"
+       ]
+      }
+     },
+     "response": []
+    },
+    {
+     "name": "$toopenehr on R4B",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "// Runs against the packaged engine on purpose: what HAPI needs to evaluate FHIRPath on a version can be on the",
+         "// classpath of the unit tests and missing here. The start archetype maps an Observation, so ofType()/is, as()",
+         "// and resolve() are all evaluated.",
+         "pm.test(\"$toopenehr on R4B maps a cast and both kinds of reference\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    const response = pm.response.json();",
+         "    const composition = response.parameter.find(p => p.name === \"composition\");",
+         "    pm.expect(composition, \"no composition parameter in response\").to.not.be.undefined;",
+         "    const flat = JSON.parse(composition.valueString);",
+         "    const event = \"growth_chart/head_circumference/any_event:0/\";",
+         "    pm.expect(flat[event + \"head_circumference|magnitude\"], \"as(Quantity)\").to.eql(52.0);",
+         "    pm.expect(flat[event + \"comment\"], \"resolve()\").to.eql(\"Ana\");",
+         "    pm.expect(flat[event + \"confounding_factors:0\"], \"reference mapping\").to.eql(\"Ana\");",
+         "    pm.expect(response.parameter.find(p => p.name === \"outcome\"), \"no OperationOutcome expected\").to.be.undefined;",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/fhir+json"
+       }
+      ],
+      "body": {
+       "mode": "raw",
+       "raw": "{\n    \"resourceType\": \"Bundle\",\n    \"type\": \"collection\",\n    \"entry\": [\n        {\n            \"fullUrl\": \"urn:uuid:p1\",\n            \"resource\": {\n                \"resourceType\": \"Patient\",\n                \"name\": [\n                    {\n                        \"text\": \"Ana\"\n                    }\n                ]\n            }\n        },\n        {\n            \"resource\": {\n                \"resourceType\": \"Observation\",\n                \"status\": \"final\",\n                \"code\": {\n                    \"coding\": [\n                        {\n                            \"code\": \"8287-5\"\n                        }\n                    ]\n                },\n                \"subject\": {\n                    \"reference\": \"urn:uuid:p1\"\n                },\n                \"valueQuantity\": {\n                    \"value\": 52,\n                    \"unit\": \"cm\"\n                }\n            }\n        }\n    ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/$toopenehr?templateId=Growth chart&format=flat",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "$toopenehr"
+       ],
+       "query": [
+        {
+         "key": "templateId",
+         "value": "Growth chart"
+        },
+        {
+         "key": "format",
+         "value": "flat"
+        }
+       ]
+      }
+     },
+     "response": []
+    },
+    {
+     "name": "Put the context on R5",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "pm.test(\"The context mapper is on R5\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    pm.expect(pm.response.json().spec.version).to.eql('R5');",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [],
+      "body": {
+       "mode": "raw",
+       "raw": "grammar: FHIRConnect/v0.0.1\ntype: context\nmetadata:\n  name: \"Growth chart\"\n  version: 0.0.1a\nspec:\n  system: FHIR\n  version: R5\n\ncontext:\n  profile:\n    url: \"\"\n  template:\n    id: \"Growth chart\"\n  archetypes:\n    - \"OBSERVATION.head_circumference.v1\"\n  start: \"OBSERVATION.head_circumference.v1\"",
+       "options": {
+        "raw": {
+         "language": "text"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/fc/context/{{context_id}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "fc",
+        "context",
+        "{{context_id}}"
+       ]
+      }
+     },
+     "response": []
+    },
+    {
+     "name": "Put the head circumference mapper on R5",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "pm.test(\"The model mapper is on R5\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    pm.expect(pm.response.json().spec.version).to.eql('R5');",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "PUT",
+      "header": [],
+      "body": {
+       "mode": "raw",
+       "raw": "grammar: FHIRConnect/v0.0.1\ntype: model\nmetadata:\n  name: \"OBSERVATION.head_circumference.v1\"\n  version: 0.0.1a\nspec:\n  system: FHIR\n  version: R5\n  openEhrConfig:\n    archetype: \"openEHR-EHR-OBSERVATION.head_circumference.v1\"\n  fhirConfig:\n    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation\n\nmappings:\n\n  - name: \"cast\"\n    with:\n      fhir: \"$resource.value.as(Quantity)\"\n      openehr: \"$archetype/data[at0001]/events[at0010]/data[at0003]/items[at0004]\"\n\n  - name: \"inlineResolve\"\n    with:\n      fhir: \"$resource.subject.resolve().name.text\"\n      openehr: \"$archetype/data[at0001]/events[at0010]/data[at0003]/items[at0007]\"\n\n  - name: \"reference\"\n    with:\n      fhir: \"$resource.subject\"\n      openehr: \"$reference\"\n    reference:\n      resourceType: \"Patient\"\n      mappings:\n        - name: \"patientName\"\n          with:\n            fhir: \"name.text\"\n            openehr: \"$archetype/data[at0001]/events[at0010]/state[at0008]/items[at0009]\"",
+       "options": {
+        "raw": {
+         "language": "text"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/fc/model/{{model_id}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "fc",
+        "model",
+        "{{model_id}}"
+       ]
+      }
+     },
+     "response": []
+    },
+    {
+     "name": "$toopenehr on R5",
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "exec": [
+         "// Runs against the packaged engine on purpose: what HAPI needs to evaluate FHIRPath on a version can be on the",
+         "// classpath of the unit tests and missing here. The start archetype maps an Observation, so ofType()/is, as()",
+         "// and resolve() are all evaluated.",
+         "pm.test(\"$toopenehr on R5 maps a cast and both kinds of reference\", function () {",
+         "    pm.response.to.have.status(200);",
+         "    const response = pm.response.json();",
+         "    const composition = response.parameter.find(p => p.name === \"composition\");",
+         "    pm.expect(composition, \"no composition parameter in response\").to.not.be.undefined;",
+         "    const flat = JSON.parse(composition.valueString);",
+         "    const event = \"growth_chart/head_circumference/any_event:0/\";",
+         "    pm.expect(flat[event + \"head_circumference|magnitude\"], \"as(Quantity)\").to.eql(52.0);",
+         "    pm.expect(flat[event + \"comment\"], \"resolve()\").to.eql(\"Ana\");",
+         "    pm.expect(flat[event + \"confounding_factors:0\"], \"reference mapping\").to.eql(\"Ana\");",
+         "    pm.expect(response.parameter.find(p => p.name === \"outcome\"), \"no OperationOutcome expected\").to.be.undefined;",
+         "});"
+        ],
+        "type": "text/javascript"
+       }
+      }
+     ],
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/fhir+json"
+       }
+      ],
+      "body": {
+       "mode": "raw",
+       "raw": "{\n    \"resourceType\": \"Bundle\",\n    \"type\": \"collection\",\n    \"entry\": [\n        {\n            \"fullUrl\": \"urn:uuid:p1\",\n            \"resource\": {\n                \"resourceType\": \"Patient\",\n                \"name\": [\n                    {\n                        \"text\": \"Ana\"\n                    }\n                ]\n            }\n        },\n        {\n            \"resource\": {\n                \"resourceType\": \"Observation\",\n                \"status\": \"final\",\n                \"code\": {\n                    \"coding\": [\n                        {\n                            \"code\": \"8287-5\"\n                        }\n                    ]\n                },\n                \"subject\": {\n                    \"reference\": \"urn:uuid:p1\"\n                },\n                \"valueQuantity\": {\n                    \"value\": 52,\n                    \"unit\": \"cm\"\n                }\n            }\n        }\n    ]\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "url": {
+       "raw": "{{baseUrl}}/$toopenehr?templateId=Growth chart&format=flat",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "$toopenehr"
+       ],
+       "query": [
+        {
+         "key": "templateId",
+         "value": "Growth chart"
+        },
+        {
+         "key": "format",
+         "value": "flat"
+        }
+       ]
+      }
+     },
+     "response": []
+    }
+   ]
+  },
+  {
    "name": "Purge Copy",
    "item": [
     {
