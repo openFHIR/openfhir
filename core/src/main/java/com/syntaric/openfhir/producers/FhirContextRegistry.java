@@ -44,7 +44,7 @@ public class FhirContextRegistry implements SmartInitializingSingleton {
     }
 
     public IFhirPath getFhirPath(final Spec.Version version) {
-        return fhirPathCache.computeIfAbsent(version, v -> createFhirPath(getContext(v)));
+        return fhirPathCache.computeIfAbsent(version, v -> createFhirPath(v, getContext(v)));
     }
 
     /**
@@ -85,15 +85,18 @@ public class FhirContextRegistry implements SmartInitializingSingleton {
             case R4B:
                 return FhirContext.forR4B();
             case R5:
-                return FhirContext.forR5();
+                final FhirContext r5 = FhirContext.forR5();
+                r5.setValidationSupport(new R5StructureDefinitions(r5));
+                return r5;
             case R4:
             default:
                 return FhirContext.forR4();
         }
     }
 
-    private IFhirPath createFhirPath(final FhirContext ctx) {
-        final IFhirPath fhirPath = new CastNormalizingFhirPath(ctx.newFhirPath());
+    private IFhirPath createFhirPath(final Spec.Version version, final FhirContext ctx) {
+        final IFhirPath fhirPath = new CastNormalizingFhirPath(
+                version == Spec.Version.STU3 ? new Stu3FhirPath(ctx) : ctx.newFhirPath());
         fhirPath.setEvaluationContext(new IFhirPathEvaluationContext() {
             @Override
             public IBase resolveReference(@Nonnull IIdType theReference, @Nullable IBase theContext) {

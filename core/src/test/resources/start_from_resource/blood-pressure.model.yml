@@ -1,0 +1,38 @@
+grammar: FHIRConnect/v0.0.1
+type: model
+metadata:
+  name:  OBSERVATION.blood_pressure.v2
+  version: 0.0.1a
+spec:
+  system: FHIR
+  version: R4
+  openEhrConfig:
+    archetype: openEHR-EHR-OBSERVATION.blood_pressure.v2
+  fhirConfig:
+    structureDefinition: http://hl7.org/fhir/StructureDefinition/Observation
+
+# The start archetype maps an Observation, not a Bundle, and the mappings cast and follow references: the FHIRPath
+# that needs the StructureDefinitions of the FHIR version, or the resource a reference points at.
+mappings:
+
+  - name: "castToQuantity"
+    with:
+      fhir: "$resource.value.as(Quantity)"
+      openehr: "$archetype/data[at0001]/events[at0006]/data[at0003]/items[at0004]"
+
+  - name: "inlineResolve"
+    with:
+      fhir: "$resource.subject.resolve().name.text"
+      openehr: "$archetype/data[at0001]/events[at0006]/data[at0003]/items[at0033]"
+
+  - name: "referenceMapping"
+    with:
+      fhir: "$resource.subject"
+      openehr: "$reference"
+    reference:
+      resourceType: "Patient"
+      mappings:
+        - name: "patientName"
+          with:
+            fhir: "name.text"
+            openehr: "$archetype/data[at0001]/events[at0006]/data[at0003]/items[at1059]"

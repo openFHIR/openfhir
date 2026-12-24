@@ -98,6 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `WebTemplate` too. The overloads without them are removed. `DosageCustomMappings` implements only the
   `applyOpenEhrToFhirMapping` that takes a `MappingIssueCollector` and a `WebTemplate`: called without them, it
   now returns `null`
+- For code that extends the engine: `MixedSubjectBundleGuard.check` takes the Bundle's `FhirContext` as its first
+  argument, and a Bundle of any FHIR version
 - to FHIR: resource ids are deterministic (FHIRConnect ID-Management). Exporting the same Composition again with
   the same mappings and template gives every resource the engine creates the same `id` and `fullUrl`
   (`urn:uuid:<id>`); top-level resources and resources moved out of a reference into their own entry now get an
@@ -150,7 +152,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - FHIRPath could not be evaluated on R5 (`HAPI-1758: Unable to find classpath resource`), which failed every R5 to
   openEHR mapping in the engine, and openEHR to R5 for a mapping with a `fhirCondition`. The R5 core package is now
   included, which makes the engine about 24 MB larger; it is loaded on a node's first R5 mapping, which is therefore
-  slower. `$toopenehr` still accepts only R4 input, see #188 (#189)
+  slower (#189)
+- to openEHR: `$toopenehr` and `/openfhir/toopenehr` failed with a `ClassCastException` for every context on STU3,
+  R4B or R5. The input is now read on the context's `spec.version` (#188)
+  - without a `templateId`, each context is tried on its own version, and one whose version cannot read the input is
+    skipped. If then no context matches, the error says why those were skipped; if a context without a profile takes
+    the input, a warning does. If there is an R4B or R5 context, a node's first such call loads the definitions of
+    that version, even for R4 input
+  - on those versions too, references between the Bundle's entries are resolved, a Bundle of more than one subject
+    is reported, and a primitive with only a `data-absent-reason` becomes a null flavour
+- FHIRPath on R4B failed for every cast to a FHIR type, such as `as(Quantity)` (`HAPI-2154: The type FHIR.Quantity is
+  not valid`), as the R4B StructureDefinitions were missing. They are now included, which makes the engine about 4 MB
+  larger, and loaded on a node's first R4B mapping (#188)
+- `resolve()` found nothing on STU3, so a mapping that follows a reference was dropped without a warning (#188)
+- a `fhirCondition` with the operator `type` failed the mapping with a `ClassCastException` on STU3, R4B and R5, in
+  both directions, and let every type through for an element behind a reference (`resolve()`). On STU3 it let every
+  type through for any other element too, so a mapping that ran there despite its condition is now skipped (#188)
 
 ### Security
 - added `SECURITY.md`: how to report a vulnerability, the supported versions and the release policy. From 3.1.0 on,

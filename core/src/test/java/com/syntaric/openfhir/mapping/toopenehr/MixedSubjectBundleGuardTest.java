@@ -2,7 +2,10 @@ package com.syntaric.openfhir.mapping.toopenehr;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.syntaric.openfhir.fc.schema.Spec;
 import com.syntaric.openfhir.operations.MappingIssueCollector;
+import com.syntaric.openfhir.producers.FhirContextRegistry;
+import org.hl7.fhir.instance.model.api.IBaseBundle;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Identifier;
 import org.hl7.fhir.r4.model.Observation;
@@ -10,6 +13,8 @@ import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.Resource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The guard warns — and only warns — when a Bundle's entries refer to more than one subject, because the
@@ -17,6 +22,8 @@ import org.junit.jupiter.api.Test;
  * silent, whatever notation the references use.
  */
 class MixedSubjectBundleGuardTest {
+
+    private static final FhirContextRegistry REGISTRY = new FhirContextRegistry();
 
     @Test
     void twoDistinctSubjects_warnsNamingBoth() {
@@ -142,11 +149,34 @@ class MixedSubjectBundleGuardTest {
         assertThat(check(bundle).getIssues().get(0).diagnostics()).doesNotContain("searchset");
     }
 
+    /** Literal and identifier-only subjects, Patient entries and the searchset hint, on every FHIR version (#188). */
+    @ParameterizedTest
+    @EnumSource(Spec.Version.class)
+    void everyFhirVersion_isChecked(final Spec.Version version) {
+        final IBaseBundle bundle = (IBaseBundle) REGISTRY.getContext(version).newJsonParser().parseResource("""
+                {"resourceType": "Bundle", "type": "searchset", "entry": [
+                  {"resource": {"resourceType": "Patient", "id": "p1"}},
+                  {"resource": {"resourceType": "Patient", "id": "p2"}},
+                  {"fullUrl": "urn:uuid:no-resource"},
+                  {"resource": {"resourceType": "Observation", "subject": {"reference": "Patient/p1"}}},
+                  {"resource": {"resourceType": "AllergyIntolerance", "patient": {
+                    "identifier": {"system": "http://hospital.example/mrn", "value": "12345"}}}}]}""");
+
+        final MappingIssueCollector collector = check(bundle);
+
+        assertThat(collector.getIssues()).hasSize(1);
+        assertThat(collector.getIssues().get(0).diagnostics())
+                .contains("2 distinct subjects (Patient/p1, http://hospital.example/mrn|12345)")
+                .contains("2 Patient entries (Patient/p1, Patient/p2)")
+                .contains("This Bundle is a searchset");
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────────
 
-    private MappingIssueCollector check(final Bundle bundle) {
+    private MappingIssueCollector check(final IBaseBundle bundle) {
         final MappingIssueCollector collector = new MappingIssueCollector();
-        MixedSubjectBundleGuard.check(bundle, collector);
+        MixedSubjectBundleGuard.check(REGISTRY.getContext(FhirContextRegistry.specVersionOf(
+                bundle.getStructureFhirVersionEnum())), bundle, collector);
         return collector;
     }
 

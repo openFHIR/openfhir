@@ -17,8 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.instance.model.api.IBase;
 import org.hl7.fhir.instance.model.api.IBaseReference;
 import org.hl7.fhir.instance.model.api.IBaseResource;
-import org.hl7.fhir.r4.model.Base;
-import org.hl7.fhir.r4.model.StringType;
+import org.hl7.fhir.instance.model.api.IPrimitiveType;
 
 @Slf4j
 public class BidirectionalMappingEngine {
@@ -110,17 +109,17 @@ public class BidirectionalMappingEngine {
 
             final String targetRoot = fhirCondition.getTargetRoot();
             final boolean takeFhirRoot = targetRoot.equals(mappingHelper.getFullFhirPath());
-            final IBase instance = takeFhirRoot ? (Base) mappingHelper.getGeneratingFhirRoot() : mappingHelper.getGeneratingFhirResource();
+            final IBase instance = takeFhirRoot ? (IBase) mappingHelper.getGeneratingFhirRoot() : mappingHelper.getGeneratingFhirResource();
             final String fhirPathExpr = takeFhirRoot ? mappingHelper.getFhir() : targetRoot;
 
             if (fhirPathExpr.contains(RESOLVE)) {
                 final IBase resolvedInstance = getReferencedResource(instance, fhirPathExpr, fhirPath);
                 final String afterResolve = fhirPathExpr.split("\\.resolve\\(\\)")[1].substring(1);
-                return resolvesFhirTypeName(resolvedInstance, afterResolve + "[0].type().name", fhirPath)
+                return resolvesFhirTypeName(resolvedInstance, afterResolve + "[0]", fhirPath, fhirVersion)
                         .map(name -> fhirCondition.getCriterias().stream().anyMatch(name::equals))
                         .orElse(true);
             } else {
-                return resolvesFhirTypeName(instance, fhirPathExpr + "[0].type().name", fhirPath)
+                return resolvesFhirTypeName(instance, fhirPathExpr + "[0]", fhirPath, fhirVersion)
                         .map(name -> fhirCondition.getCriterias().stream().anyMatch(name::equals))
                         .orElse(true);
             }
@@ -128,12 +127,16 @@ public class BidirectionalMappingEngine {
     }
 
     private Optional<String> resolvesFhirTypeName(final IBase instance, final String fhirPathExpr,
-                                                   final IFhirPath fhirPath) {
+                                                   final IFhirPath fhirPath, final Spec.Version fhirVersion) {
         try {
-            final Optional<IBase> result = fhirPath.evaluateFirst(instance, fhirPathExpr, IBase.class);
+            if (fhirVersion == Spec.Version.STU3) {
+                // FHIRPath on STU3 has no type() function
+                return fhirPath.evaluateFirst(instance, fhirPathExpr, IBase.class).map(IBase::fhirType);
+            }
+            final Optional<IBase> result = fhirPath.evaluateFirst(instance, fhirPathExpr + ".type().name", IBase.class);
             return result.map(r -> {
-                if (r instanceof StringType) {
-                    return ((StringType) r).getValue();
+                if (r instanceof IPrimitiveType<?> name) {
+                    return name.getValueAsString();
                 }
                 return r.toString();
             });
@@ -199,8 +202,8 @@ public class BidirectionalMappingEngine {
             final IBase ref = reference.get();
             if (ref instanceof IBaseReference) {
                 final IBaseResource resource = ((IBaseReference) ref).getResource();
-                if (resource instanceof Base) {
-                    return (Base) resource;
+                if (resource != null) {
+                    return resource;
                 }
             }
             return initialResource;

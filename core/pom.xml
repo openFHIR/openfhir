@@ -169,10 +169,20 @@
             <groupId>ca.uhn.hapi.fhir</groupId>
             <artifactId>hapi-fhir-validation-resources-r4</artifactId>
         </dependency>
+        <!-- the StructureDefinitions of R4B; without them a cast to a FHIR type fails there -->
+        <dependency>
+            <groupId>ca.uhn.hapi.fhir</groupId>
+            <artifactId>hapi-fhir-validation-resources-r4b</artifactId>
+        </dependency>
         <!-- hl7.fhir.r5.core package, which HAPI loads from the classpath to evaluate FHIRPath on R5 -->
         <dependency>
             <groupId>ca.uhn.hapi.fhir</groupId>
             <artifactId>hapi-fhir-validation-resources-r5</artifactId>
+        </dependency>
+        <!-- reads that package, see R5StructureDefinitions -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-compress</artifactId>
         </dependency>
         <!-- FhirInstanceValidator, for tests that validate produced resources against an IG package -->
         <dependency>
