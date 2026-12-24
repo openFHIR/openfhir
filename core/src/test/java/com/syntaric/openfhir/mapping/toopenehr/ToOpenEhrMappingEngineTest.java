@@ -262,4 +262,64 @@ public class ToOpenEhrMappingEngineTest {
         h.setFullOpenEhrFlatPath(fullFlatPath);
         return h;
     }
+
+    /** A sibling of the split node whose name starts with the split node's is outside the hierarchy. */
+    @Test
+    public void outsideHierarchy_siblingWithLongerName_isNotIndexedAsTheSplitNode() {
+        final MappingHelper h = helper("report/problem[n]", "report/problem_extra[n]/status");
+        assertEquals("report/problem_extra:2/status", engine.setIndexAccordingToHierarchy(h, 2));
+    }
+
+    /** A child below another node than its parent keeps its own path, also when the names start alike. */
+    @Test
+    public void fixAllChildren_siblingWithLongerName_keepsItsOwnSegment() {
+        final MappingHelper child = helper(null, "diagnose/diagnose[n]/status2");
+        engine.fixAllChildrenRecurringElements(child, "diagnose/diagnose:1/status");
+        assertEquals("diagnose/diagnose:1/status2", child.getFullOpenEhrFlatPath());
+    }
+
+    /**
+     * A repeating node beside the split node, below an ancestor that repeats as well, takes the item's index as a node
+     * outside the hierarchy does; without it every item would be written to {@code request:0}.
+     */
+    @Test
+    public void besideHierarchy_repeatingSiblingBelowRepeatingAncestor_isIndexedByItem() {
+        for (int item = 0; item < 3; item++) {
+            final MappingHelper h = helper("report/lab[n]/any_event[n]", "report/lab[n]/request[n]/id");
+            assertEquals("report/lab:0/request:" + item + "/id",
+                         engine.indexFullPath(h, engine.setIndexAccordingToHierarchy(h, item), item));
+        }
+    }
+
+    @Test
+    public void insideHierarchy_repeatingNodeBelowTheSplitNode_keepsItsMarker() {
+        final MappingHelper h = helper("report/lab[n]/any_event[n]", "report/lab[n]/any_event[n]/analyte[n]/name");
+        assertEquals("report/lab:0/any_event:2/analyte[n]/name",
+                     engine.indexFullPath(h, engine.setIndexAccordingToHierarchy(h, 2), 2));
+    }
+
+    @Test
+    public void besideHierarchy_nonRepeatingSibling_isNotIndexed() {
+        final MappingHelper h = helper("report/lab[n]/any_event[n]", "report/lab[n]/status");
+        assertEquals("report/lab:0/status", engine.indexFullPath(h, engine.setIndexAccordingToHierarchy(h, 2), 2));
+    }
+
+    /**
+     * When the split node itself doesn't repeat, the item index is on the ancestor both share: the sibling's own marker
+     * is left for the results of this one item.
+     */
+    @Test
+    public void besideHierarchy_itemIndexIsOnTheSharedAncestor_siblingKeepsItsMarker() {
+        final MappingHelper h = helper("report/lab[n]/any_event", "report/lab[n]/specimen[n]/id");
+        assertEquals("report/lab:1/specimen[n]/id",
+                     engine.indexFullPath(h, engine.setIndexAccordingToHierarchy(h, 1), 1));
+    }
+
+    /** Outside the hierarchy the path has its item index already; what is left is not indexed a second time. */
+    @Test
+    public void outsideHierarchy_itemIndexIsGivenOnce() {
+        final MappingHelper h = helper("report/lab[n]/any_event[n]", "report/order[n]/item[n]/id");
+        assertEquals("report/order[n]/item:1/id",
+                     engine.indexFullPath(h, engine.setIndexAccordingToHierarchy(h, 1), 1));
+    }
 }

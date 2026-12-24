@@ -14,8 +14,8 @@ import org.junit.Test;
  * {@code targetRoot: "$openehrRoot"} + {@code targetAttribute: "items[at0178]"} (Safety override,
  * {@code 0..*}) was suppressed entirely, while the same shape on {@code items[at0150]} (Total daily
  * effective dose, {@code 0..1}) worked. The matcher itself is not the cause —
- * {@link OpenFhirStringUtils#getAllEntriesThatMatchIgnoringPipe} uses {@code startsWith} and happily
- * matches an index-free prefix against an indexed entry (see
+ * {@link OpenFhirStringUtils#getAllEntriesThatMatchIgnoringPipe} matches an
+ * index-free path against every occurrence of the node (see
  * {@code OpenFhirStringUtilsTest#getAllEntriesThatMatchIgnoringPipe_repeatingNodes}).
  * <p>
  * These tests exercise {@link OpenEhrConditionEvaluator#splitByOpenEhrCondition} directly to locate

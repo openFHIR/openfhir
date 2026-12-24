@@ -666,7 +666,9 @@ public class HelpersCreator {
                 .replace(FHIR_RESOURCE_FC, resource)
                 .replace(FHIR_ROOT_FC, "");
         if (rawPath.startsWith(rawTargetRoot)) {
-            // targetRoot is a prefix of the mapped path — anchored at the targetRoot itself
+            // targetRoot is a prefix of the mapped path — anchored at the targetRoot itself. Deliberately no element
+            // boundary: a targetRoot "class" of a mapping on "classHistory" is evaluated correctly when anchored, and
+            // would never resolve through the branches below
             return null;
         }
         if (rawTargetRoot.startsWith(resource)) {

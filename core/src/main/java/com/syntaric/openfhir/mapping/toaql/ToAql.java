@@ -361,7 +361,8 @@ public class ToAql {
                         fhirPathForQueryName.split("\\|"));// because it can be many
 
                 if (conditionPaths.stream().noneMatch(conditionPath -> fhirPathsForQueryName.stream().anyMatch(
-                        conditionPath::startsWith))) { // not sure if starsWith is ok here, but fhirPath on i.e. Observation.code.coding.code is actually Observation.code
+                        queryPath -> ToAqlMappingEngine.isAtOrUnderFhirPath(conditionPath, queryPath,
+                                toAqlMappingEngine.isChoiceElement(queryPath))))) { // the condition is on i.e. Observation.code.coding.code, the param on Observation.code
                     // if ONE OF says this mapping is only relevant for a specific condition
                     // yet that queryParam is not present, it means it's not relevant for the AQL translation
                     if (CONDITION_OPERATOR_ONE_OF.equals(fhirCondition.getOperator())) {

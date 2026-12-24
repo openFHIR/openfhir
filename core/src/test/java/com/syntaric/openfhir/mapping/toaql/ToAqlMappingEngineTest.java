@@ -6,6 +6,7 @@ import com.syntaric.openfhir.db.entity.FhirConnectContextEntity;
 import com.syntaric.openfhir.fc.schema.context.Context;
 import com.syntaric.openfhir.fc.schema.context.ContextTemplate;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
+import com.syntaric.openfhir.fc.schema.model.Condition;
 import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import org.junit.Assert;
 import org.junit.Before;
@@ -512,5 +513,71 @@ public class ToAqlMappingEngineTest {
         fhirConnectContext.setContext(context1);
         context.setFhirConnectContext(fhirConnectContext);
         return context;
+    }
+
+    // a FHIR path element whose name merely starts with (or contains) another's is another element
+
+    private static MappingHelper helper(final String resource, final String fhir) {
+        final MappingHelper helper = new MappingHelper();
+        helper.setFullFhirPath(resource + "." + fhir);
+        helper.setFhir(fhir);
+        return helper;
+    }
+
+    @Test
+    public void findByFhirPath_mappedElementWithLongerName_isNotMatched() {
+        final MappingHelper status = helper("MedicationRequest", "status");
+        final MappingHelper statusReason = helper("MedicationRequest", "statusReason");
+
+        Assert.assertEquals(List.of(status), engine.findByFhirPath(List.of(status, statusReason),
+                "MedicationRequest.status", null));
+    }
+
+    @Test
+    public void findByFhirPath_mappedElementWithShorterName_isNotMatched() {
+        final MappingHelper conclusion = helper("DiagnosticReport", "conclusion");
+        final MappingHelper conclusionCode = helper("DiagnosticReport", "conclusionCode");
+
+        Assert.assertEquals(List.of(conclusionCode), engine.findByFhirPath(List.of(conclusion, conclusionCode),
+                "DiagnosticReport.conclusionCode", null));
+    }
+
+    /** {@code valueCodeableConcept} is {@code value as CodeableConcept}, spelled as in the JSON. */
+    @Test
+    public void findByFhirPath_choiceElementInJsonSpelling_isMatched() {
+        final MappingHelper helper = helper("Observation", "valueCodeableConcept.coding");
+
+        Assert.assertEquals(List.of(helper), engine.findByFhirPath(List.of(helper),
+                "(Observation.value as CodeableConcept)", null));
+    }
+
+    @Test
+    public void fhirConditionPasses_conditionOnElementWithLongerName_isNotEvaluatedAgainstTheParam() {
+        final Condition condition = new Condition();
+        condition.setTargetRoot("MedicationRequest.statusReason");
+        condition.setTargetAttributes(List.of("text"));
+        condition.setOperator("one of");
+        condition.setCriterias(List.of("allergy"));
+        final MappingHelper helper = helper("MedicationRequest", "status");
+        helper.setFhirConditions(List.of(condition));
+
+        Assert.assertTrue(engine.fhirConditionPasses(new FhirQueryParam("status", "active", null), helper, "status"));
+    }
+
+    /** {@code performerType} and {@code subscriberId} are elements of their own, no spelling of a choice element. */
+    @Test
+    public void findByFhirPath_elementNameEndingInATypeName_isNotMatched() {
+        Assert.assertEquals(List.of(), engine.findByFhirPath(List.of(helper("ServiceRequest", "performerType")),
+                "ServiceRequest.performer", null));
+        Assert.assertEquals(List.of(), engine.findByFhirPath(List.of(helper("Coverage", "subscriberId")),
+                "Coverage.subscriber", null));
+    }
+
+    @Test
+    public void findByFhirPath_nestedChoiceElementInJsonSpelling_isMatched() {
+        final MappingHelper helper = helper("Observation", "component.valueQuantity");
+
+        Assert.assertEquals(List.of(helper), engine.findByFhirPath(List.of(helper),
+                "(Observation.component.value as Quantity)", null));
     }
 }

@@ -113,6 +113,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Bundle.timestamp`, `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
+- to FHIR: in a list of more than ten items, an item could take a later item's values (the 2nd those of the 11th to
+  20th), and an `openehrCondition` that held for one item let those later items through as well (#198)
+- openEHR and FHIR elements whose name starts with another element's name are no longer taken for it:
+  - to FHIR: an `openehrCondition` on `status` (`empty`, `not empty`) also looked at `status_reason`, and data next to
+    the narrowed node was dropped if its name started with that node's (`diagnose_extra` next to `diagnose`)
+  - `$toaql`: a param on `status` also matched mappings and conditions on `statusReason`. `DiagnosticReport?conclusion`
+    no longer finds a mapping on `conclusion`: FHIR defines that param on `conclusionCode`
+- to openEHR: a mapping to a node beside the repeating node a model is split by (below an ancestor they share, or with
+  a name that starts with the repeating node's) was written to the repeating node instead. It now goes to its own
+  node, and if that repeats, each item gets its own occurrence
 - Bootstrapping a model mapper, context mapper or operational template file that had moved or been renamed
   inside the bootstrap directory failed with "… already exists". Its ledger row is now found through the
   entity's natural key and migrated to the new path, so the move no longer collides on create

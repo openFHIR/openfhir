@@ -601,8 +601,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
      *       {@code diagnose/diagnose:1}).</li>
      *   <li>For each prefix build a slice that contains:
      *       <ul>
-     *         <li>every entry whose key starts with that prefix, and</li>
-     *         <li>every "context" entry whose key does not start with <em>any</em> occurrence prefix
+     *         <li>every entry at or below that prefix, and</li>
+     *         <li>every "context" entry that is not at or below <em>any</em> occurrence prefix
      *             (e.g. {@code diagnose/context/start_time}).</li>
      *       </ul>
      *   </li>
@@ -630,17 +630,11 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                 "");
         final String withRegex = openFhirStringUtils.addRegexPatternToSimplifiedFlatFormat(strippedKey);
 
-        // getAllEntriesThatMatch returns the matched substring from each key via matcher.group().
-        // That substring may be a false positive (e.g. "order" matching inside "order_identifier"),
-        // so we validate: a candidate is a real occurrence prefix only if at least one key in the
-        // flat JSON actually starts with candidate + "/" or "|" (i.e. the candidate is a full segment).
+        // the matched part of each key is the occurrence prefix; it always ends at a segment boundary
         final List<String> occurrencePrefixes = openFhirStringUtils
                 .getAllEntriesThatMatch(withRegex, flatJsonObject)
                 .stream()
                 .distinct()
-                .filter(candidate -> flatJsonObject.keySet().stream()
-                        .anyMatch(k -> k.startsWith(candidate + "/") || k.startsWith(candidate + "|") || k.equals(
-                                candidate)))
                 .toList();
 
         if (occurrencePrefixes.isEmpty()) {
@@ -662,8 +656,9 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
         final JsonObject slice = new JsonObject();
         for (final Entry<String, JsonElement> entry : flatJsonObject.entrySet()) {
             final String key = entry.getKey();
-            final boolean belongsToThisOccurrence = key.startsWith(prefix);
-            final boolean isContext = allPrefixes.stream().noneMatch(key::startsWith);
+            final boolean belongsToThisOccurrence = OpenFhirStringUtils.isAtOrUnder(key, prefix);
+            final boolean isContext = allPrefixes.stream()
+                    .noneMatch(occurrence -> OpenFhirStringUtils.isAtOrUnder(key, occurrence));
             if (belongsToThisOccurrence || isContext) {
                 slice.add(key, entry.getValue());
             }

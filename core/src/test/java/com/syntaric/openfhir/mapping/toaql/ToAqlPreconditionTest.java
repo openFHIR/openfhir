@@ -109,6 +109,16 @@ public class ToAqlPreconditionTest {
     // Helpers
     // -----------------------------------------------------------------------------------------------------------------
 
+    /** "status" is not a prefix of "statusReason": the condition says nothing about the param. */
+    @Test
+    public void preconditionPasses_conditionOnElementWithLongerName_isNotEvaluatedAgainstTheParam() {
+        final OpenFhirFhirConnectModelMapper mapper = mapperWithCondition(
+                "MedicationRequest", "statusReason", CONDITION_OPERATOR_ONE_OF, List.of("active"));
+
+        Assert.assertFalse(toAql.preconditionPasses("MedicationRequest", mapper,
+                List.of(new FhirQueryParam("status", "active", null))));
+    }
+
     private OpenFhirFhirConnectModelMapper mapperWithPreprocessor(final Preprocessor preprocessor) {
         final FhirConnectModel model = new FhirConnectModel();
         model.setPreprocessor(preprocessor);

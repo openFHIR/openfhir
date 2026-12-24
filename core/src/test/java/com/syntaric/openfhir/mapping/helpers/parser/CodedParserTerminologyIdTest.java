@@ -1,7 +1,9 @@
 package com.syntaric.openfhir.mapping.helpers.parser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.syntaric.openfhir.util.OpenFhirMapperUtils;
@@ -80,5 +82,16 @@ class CodedParserTerminologyIdTest {
         final Coding coding = (Coding) parser.coding(List.of(), flat, 0, PATH).getData();
         assertEquals(ATC, coding.getSystem());
         assertNull(coding.getVersion());
+    }
+
+    /** Mappings are read up to the first gap; {@code _mapping:10} does not stand in for a missing {@code :1}. */
+    @Test
+    void aMappingWithTwoDigitsDoesNotStandInForAMissingOne() {
+        final FhirValueReaders readers = new FhirValueReaders(new OpenFhirMapperUtils());
+        final JsonObject flat = new JsonObject();
+        flat.addProperty(PATH + "/_mapping:10/target|code", "387458008");
+
+        assertFalse(readers.mappingExists(flat, PATH + "/_mapping:1"));
+        assertTrue(readers.mappingExists(flat, PATH + "/_mapping:10"));
     }
 }

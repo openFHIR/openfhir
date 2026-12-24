@@ -2,11 +2,13 @@ package com.syntaric.openfhir.mapping.eps;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.nedap.archie.rm.composition.Composition;
 import com.syntaric.openfhir.mapping.GenericTest;
 import com.syntaric.openfhir.mapping.OptCompositionValidator;
 import com.syntaric.openfhir.mapping.toopenehr.ToOpenEhrPrePostProcessor;
 import com.syntaric.openfhir.producers.FhirContextRegistry;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.SneakyThrows;
 import org.apache.commons.io.IOUtils;
@@ -82,6 +84,53 @@ public class EpsPatientSummaryBidirectionalTest extends GenericTest {
         assertProblemsSection(roundTwoBundle);
         assertProceduresSection(roundTwoBundle);
         assertMedicalDevicesSection(roundTwoBundle);
+    }
+
+    /**
+     * https://github.com/openFHIR/openfhir/issues/198: with more than ten problems, the second one
+     * ({@code problem_diagnosis:1}) used to take the values of {@code :10} and {@code :11}.
+     */
+    @Test
+    public void twelveProblems_eachConditionKeepsItsOwnValues() {
+        final JsonObject flat = JsonParser.parseString(getFlat(RESOURCES + FLAT)).getAsJsonObject();
+        final List<String> expected = new ArrayList<>(List.of("404684003 2022-02-03T04:05:06"));
+        for (int i = 1; i < 12; i++) {
+            final String problem = "eps_patient_summary/eps_problems/problem_diagnosis:" + i;
+            final String onset = String.format("20%02d-02-03T04:05:06", i);
+            flat.addProperty(problem + "/problem_diagnosis_name|terminology", "http://www.snomed.org");
+            flat.addProperty(problem + "/problem_diagnosis_name|code", "code-" + i);
+            flat.addProperty(problem + "/problem_diagnosis_name|value", "Problem " + i);
+            flat.addProperty(problem + "/date_time_of_onset", onset);
+            flat.addProperty(problem + "/language|code", "en");
+            flat.addProperty(problem + "/language|terminology", "ISO_639-1");
+            flat.addProperty(problem + "/encoding|code", "UTF-8");
+            flat.addProperty(problem + "/encoding|terminology", "IANA_character-sets");
+            expected.add("code-" + i + " " + onset);
+        }
+
+        final Composition composition = new FlatJsonUnmarshaller().unmarshal(
+                new Gson().toJson(flat), new OPTParser(operationaltemplate).parse());
+        final Bundle bundle = (Bundle) toFhir.compositionsToFhir(context, List.of(composition), webTemplate);
+        Assert.assertEquals(expected, codeAndOnsetOfProblems(bundle));
+
+        final JsonObject roundTwoFlat = toOpenEhr.fhirToFlatJsonObject(context, bundle, webTemplate);
+        final Composition roundTwoComposition = new FlatJsonUnmarshaller().unmarshal(
+                new Gson().toJson(roundTwoFlat), new OPTParser(operationaltemplate).parse());
+        final Bundle roundTwoBundle = (Bundle) toFhir.compositionsToFhir(context, List.of(roundTwoComposition),
+                webTemplate);
+        Assert.assertEquals(expected, codeAndOnsetOfProblems(roundTwoBundle));
+    }
+
+    private List<String> codeAndOnsetOfProblems(final Bundle bundle) {
+        final org.hl7.fhir.r4.model.Composition composition =
+                (org.hl7.fhir.r4.model.Composition) bundle.getEntryFirstRep().getResource();
+        return composition.getSection().stream()
+                .filter(section -> "11450-4".equals(section.getCode().getCodingFirstRep().getCode()))
+                .flatMap(section -> section.getEntry().stream())
+                .map(entry -> (Condition) getBundleResource(bundle, entry.getReference()))
+                .map(condition -> condition.getCode().getCodingFirstRep().getCode() + " "
+                        + condition.getOnsetDateTimeType().getValueAsString())
+                .toList();
     }
 
     // ── helpers ────────────────────────────────────────────────────────────────
