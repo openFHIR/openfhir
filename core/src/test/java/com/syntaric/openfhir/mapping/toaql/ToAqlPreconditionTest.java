@@ -109,6 +109,28 @@ public class ToAqlPreconditionTest {
     // Helpers
     // -----------------------------------------------------------------------------------------------------------------
 
+    /** "status" is not a prefix of "statusReason": the condition says nothing about the param. */
+    @Test
+    public void preconditionPasses_conditionOnElementWithLongerName_isNotEvaluatedAgainstTheParam() {
+        final OpenFhirFhirConnectModelMapper mapper = mapperWithCondition(
+                "MedicationRequest", "statusReason", CONDITION_OPERATOR_ONE_OF, List.of("active"));
+
+        Assert.assertFalse(toAql.preconditionPasses("MedicationRequest", mapper,
+                List.of(new FhirQueryParam("status", "active", null))));
+    }
+
+    /** "date" is Observation.effective, of which "effectiveDateTime" is the JSON spelling: the param has to meet it. */
+    @Test
+    public void preconditionPasses_conditionOnChoiceElementInJsonSpelling_isEvaluatedAgainstTheParam() {
+        final OpenFhirFhirConnectModelMapper mapper = mapperWithCondition(
+                "Observation", "effectiveDateTime", CONDITION_OPERATOR_ONE_OF, List.of("2024-01-01"));
+
+        Assert.assertTrue(toAql.preconditionPasses("Observation", mapper,
+                List.of(new FhirQueryParam("date", "2024-01-01", null))));
+        Assert.assertFalse(toAql.preconditionPasses("Observation", mapper,
+                List.of(new FhirQueryParam("date", "2025-01-01", null))));
+    }
+
     private OpenFhirFhirConnectModelMapper mapperWithPreprocessor(final Preprocessor preprocessor) {
         final FhirConnectModel model = new FhirConnectModel();
         model.setPreprocessor(preprocessor);

@@ -11,7 +11,9 @@ import com.syntaric.openfhir.mapping.helpers.MappingHelper;
 import com.syntaric.openfhir.mapping.helpers.RmAttributePins;
 import com.syntaric.openfhir.mapping.helpers.RmTypes;
 import com.syntaric.openfhir.rest.RequestValidationException;
+import com.syntaric.openfhir.util.OpenFhirStringUtils;
 import java.lang.reflect.Field;
+import java.lang.reflect.ParameterizedType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
@@ -25,6 +27,7 @@ import org.apache.commons.lang3.reflect.FieldUtils;
 import org.ehrbase.openehr.sdk.aql.parser.AqlQueryParser;
 import org.hl7.fhir.instance.model.api.IAnyResource;
 import org.hl7.fhir.r4.model.Observation;
+import org.hl7.fhir.r4.model.Type;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -563,11 +566,12 @@ public class ToAqlMappingEngine {
                     .anyMatch(p -> {
                         final String amendedIfMultiples = p.split(" as ")[0].trim();
                         final String withoutResourceType = amendedIfMultiples.substring(amendedIfMultiples.indexOf(".") + 1);
+                        final boolean choice = isChoiceElement(amendedIfMultiples);
                         final String fhir = helper.getFhir() == null ? "" : helper.getFhir();
                         return
 //                                withoutResourceType.contains(helper.getFullFhirPath())
 //                                || helper.getFullFhirPath().contains(withoutResourceType)
-                                fhir.equals(withoutResourceType) || fhir.startsWith(withoutResourceType) || (withoutResourceType.contains(fhir) && StringUtils.isNotEmpty(fhir));
+                                isAtOrUnderFhirPath(fhir, withoutResourceType, choice) || containsFhirPath(withoutResourceType, fhir, false);
                     }))
                     && !(FhirConnectConst.OPENEHR_TYPE_NONE.equals(helper.getHardcodedType()))
                     && (paths.stream().anyMatch(p -> {
@@ -599,12 +603,15 @@ public class ToAqlMappingEngine {
             return true;
         }
 
+        final boolean choice = helper.getGeneratingResourceType() != null
+                && isChoiceElement(helper.getGeneratingResourceType() + "." + queryParamPath);
         return fhirConditions.stream().allMatch(condition -> {
             final List<String> targetAttributes = condition.getTargetAttributes();
             final String targetRoot = condition.getTargetRoot();
             if (targetAttributes != null && targetAttributes.stream()
-                    .noneMatch(ta -> (String.format("%s.%s", targetRoot, ta)).contains(queryParamPath)
-                            || queryParamPath.contains(String.format("%s.%s", targetRoot, ta)))) {
+                    .map(ta -> String.format("%s.%s", targetRoot, ta))
+                    .noneMatch(target -> containsFhirPath(target, queryParamPath, choice)
+                            || containsFhirPath(queryParamPath, target, false))) {
                 return true;
             }
             final String operator = condition.getOperator();
@@ -616,6 +623,64 @@ public class ToAqlMappingEngine {
                 return true;
             }
         });
+    }
+
+    /**
+     * Whether a FHIR path is the element {@code queryPath} of a search param, or below it: {@code status.x} is at or
+     * under {@code status}, {@code statusReason} is not.
+     *
+     * @param choice whether {@code queryPath} is a choice element, see {@link #endsAtElement}
+     */
+    static boolean isAtOrUnderFhirPath(final String path, final String queryPath, final boolean choice) {
+        return path.startsWith(queryPath) && endsAtElement(path, queryPath.length(), choice);
+    }
+
+    /**
+     * Whether {@code part} occurs in {@code path} as whole elements.
+     *
+     * @param choice whether {@code part} is a choice element, see {@link #endsAtElement}
+     */
+    private static boolean containsFhirPath(final String path, final String part, final boolean choice) {
+        if (StringUtils.isEmpty(part)) {
+            return false;
+        }
+        for (int start = path.indexOf(part); start >= 0; start = path.indexOf(part, start + 1)) {
+            final boolean startsAtElement = start == 0 || !Character.isJavaIdentifierPart(path.charAt(start - 1));
+            if (startsAtElement && endsAtElement(path, start + part.length(), choice)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether an element name ends at {@code end}. The name of a choice element may go on with its type:
+     * {@code valueCodeableConcept} is the JSON spelling of {@code value}.
+     */
+    private static boolean endsAtElement(final String path, final int end, final boolean choice) {
+        return end == path.length()
+                || !Character.isJavaIdentifierPart(path.charAt(end))
+                || (choice && Character.isUpperCase(path.charAt(end)));
+    }
+
+    /**
+     * Whether a path that starts with its resource type, {@code Observation.component.value}, addresses a choice
+     * element ({@code value[x]}), which the HAPI model declares as the abstract {@link Type}. Bound to R4, as
+     * {@link #getResourceClass}.
+     */
+    boolean isChoiceElement(final String path) {
+        // search param paths come with their delimiters, i.e. "(Observation.value as Quantity) | (..."
+        final String[] elements = StringUtils.strip(path, " (").split("\\.");
+        Class<?> type = elements.length > 1 ? getResourceClass(elements[0]) : null;
+        for (int i = 1; i < elements.length && type != null; i++) {
+            final Field field = FieldUtils.getField(type, elements[i], true);
+            if (field == null) {
+                return false;
+            }
+            type = field.getGenericType() instanceof ParameterizedType list
+                    && list.getActualTypeArguments()[0] instanceof Class<?> item ? item : field.getType();
+        }
+        return Type.class.equals(type);
     }
 
     public String getFhirPathForQueryName(final String resourceType, final String paramName) {

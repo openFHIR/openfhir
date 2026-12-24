@@ -31,7 +31,7 @@ public class OpenEhrConditionEvaluator {
      *
      * <p>The root is derived from the occurrence prefixes by stripping the occurrence index
      * (e.g. {@code ":0"}) — giving the common parent path (e.g. {@code "diagnose/diagnose"}).
-     * A key is outside the subtree if it does not start with that root path.
+     * A key is outside the subtree if it is neither an occurrence of that root nor below one.
      *
      * <p>Example: occurrencePrefixes = ["diagnose/diagnose:0", "diagnose/diagnose:1"]
      * → root = "diagnose/diagnose"
@@ -50,7 +50,7 @@ public class OpenEhrConditionEvaluator {
         final String sample = occurrencePrefixes.get(0);
         final java.util.regex.Matcher m = java.util.regex.Pattern.compile(":\\d+$").matcher(sample);
         final String root = m.find() ? sample.substring(0, m.start()) : sample;
-        return !key.startsWith(root);
+        return !OpenFhirStringUtils.isAtOrUnderAnyOccurrence(key, root);
     }
 
     /**
@@ -156,7 +156,8 @@ public class OpenEhrConditionEvaluator {
         final JsonObject modifiedJsonObject = new JsonObject();
         for (final Map.Entry<String, com.google.gson.JsonElement> entry : fullFlatPath.entrySet()) {
             final String key = entry.getKey();
-            final boolean belongsToMatchingOccurrence = matchingOccurrencePrefixes.stream().anyMatch(key::startsWith);
+            final boolean belongsToMatchingOccurrence = matchingOccurrencePrefixes.stream()
+                    .anyMatch(prefix -> OpenFhirStringUtils.isAtOrUnder(key, prefix));
             final boolean isContext = isOutsideNarrowingSubtree(key, occurrencePrefixes);
             if (belongsToMatchingOccurrence || isContext) {
                 modifiedJsonObject.add(key, entry.getValue());
@@ -206,7 +207,8 @@ public class OpenEhrConditionEvaluator {
         }
         for (final Map.Entry<String, com.google.gson.JsonElement> entry : fullFlatPath.entrySet()) {
             final String key = entry.getKey();
-            final boolean belongsToMatchingOccurrence = matchingOccurrencePrefixes.stream().anyMatch(key::startsWith);
+            final boolean belongsToMatchingOccurrence = matchingOccurrencePrefixes.stream()
+                    .anyMatch(prefix -> OpenFhirStringUtils.isAtOrUnder(key, prefix));
             final boolean isContext = isOutsideNarrowingSubtree(key, occurrencePrefixes);
             if (belongsToMatchingOccurrence || isContext) {
                 modifiedJsonObject.add(key, entry.getValue());
@@ -260,7 +262,8 @@ public class OpenEhrConditionEvaluator {
         }
         for (final Map.Entry<String, com.google.gson.JsonElement> entry : fullFlatPath.entrySet()) {
             final String key = entry.getKey();
-            final boolean belongsToMatchingOccurrence = matchingOccurrencePrefixes.stream().anyMatch(key::startsWith);
+            final boolean belongsToMatchingOccurrence = matchingOccurrencePrefixes.stream()
+                    .anyMatch(prefix -> OpenFhirStringUtils.isAtOrUnder(key, prefix));
             final boolean isContext = isOutsideNarrowingSubtree(key, occurrencePrefixes);
             if (belongsToMatchingOccurrence || isContext) {
                 modifiedJsonObject.add(key, entry.getValue());

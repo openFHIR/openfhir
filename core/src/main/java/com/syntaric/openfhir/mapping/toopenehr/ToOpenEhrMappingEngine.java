@@ -167,8 +167,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
 
                 final String path = setIndexAccordingToHierarchy(clonedHelper, relevantIndex);
 
-                final String replaced = stringUtils.replacePattern(clonedHelper.getFullOpenEhrFlatPath(), path);
-                clonedHelper.setFullOpenEhrFlatPath(replaced);
+                clonedHelper.setFullOpenEhrFlatPath(indexFullPath(clonedHelper, path, relevantIndex));
 
                 fixAllChildrenRecurringElements(clonedHelper, path);
 
@@ -389,7 +388,7 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
         final String splitPrefix = splitPath.split(RECURRING_SYNTAX_ESCAPED)[0];
 
         // Case 2 – path is outside the hierarchy (doesn't share the static prefix)
-        if (!fullPath.contains(splitPrefix)) {
+        if (!OpenFhirStringUtils.isAtOrUnderAnyOccurrence(fullPath.replace(RECURRING_SYNTAX, ""), splitPrefix)) {
             return replaceLastRecurring(fullPath, i);
         }
 
@@ -399,6 +398,21 @@ public class ToOpenEhrMappingEngine extends BidirectionalMappingEngine {
         // so there is no occurrence to index and it is used as-is.
         final String indexed = replaceLastRecurring(splitPath, i);
         return indexed.replaceAll(RECURRING_SYNTAX_ESCAPED, ":0");
+    }
+
+    /**
+     * The full flat path of the mapping with the indexes of {@link #setIndexAccordingToHierarchy}. A repeating node
+     * beside the split node, below an ancestor they share, gets no index from there: it takes the item's, as a path
+     * outside the hierarchy does, so that the items don't overwrite each other. Not so if the node carrying the item's
+     * index (the last indexed one) is itself that ancestor: the items are apart already.
+     */
+    String indexFullPath(final MappingHelper mappingHelper, final String indexedHierarchyPath, final int i) {
+        final String indexed = stringUtils.replacePattern(mappingHelper.getFullOpenEhrFlatPath(),
+                indexedHierarchyPath);
+        final String itemNode = indexedHierarchyPath.replaceAll("(.*:\\d+).*", "$1");
+        return OpenFhirStringUtils.areOnDifferentBranches(indexed, itemNode)
+                ? replaceLastRecurring(indexed, i)
+                : indexed;
     }
 
     private String replaceLastRecurring(final String path, final int i) {

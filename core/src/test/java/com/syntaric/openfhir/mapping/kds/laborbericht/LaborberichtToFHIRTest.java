@@ -2,9 +2,12 @@ package com.syntaric.openfhir.mapping.kds.laborbericht;
 
 import static org.junit.Assert.assertEquals;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.nedap.archie.json.JacksonUtil;
 import com.nedap.archie.rm.composition.Composition;
 import com.syntaric.openfhir.mapping.kds.KdsGenericTest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.SneakyThrows;
@@ -270,6 +273,37 @@ public class LaborberichtToFHIRTest extends KdsGenericTest {
         assertEquals(
                 "No example for termínology '//fhir.hl7.org/ValueSet/$expand?url=http://hl7.org/fhir/ValueSet/observation-interpretation' available",
                 observation.getInterpretationFirstRep().getText());
+    }
+
+    /** https://github.com/openFHIR/openfhir/issues/198, on a repeating node inside a repeating event. */
+    @Test
+    public void toFhir_twelveAnalytes_eachObservationKeepsItsOwnCode() {
+        final JsonObject flat = JsonParser.parseString(
+                getFile("/kds/laborbericht/toOpenEHR/output/KDS_Laborbericht_multiples.flat.json")).getAsJsonObject();
+        final String analytes = "laborbericht/laborbefund/any_event:0/pro_laboranalyt:";
+        final List<String> expected = new ArrayList<>(List.of("718-7", "1_718-7"));
+        for (int i = 2; i < 12; i++) {
+            for (final String key : List.copyOf(flat.keySet())) {
+                if (key.startsWith(analytes + "1/")) {
+                    flat.add(key.replace(analytes + "1/", analytes + i + "/"), flat.get(key));
+                }
+            }
+            flat.addProperty(analytes + i + "/analyte_name|code", i + "_718-7");
+            expected.add(i + "_718-7");
+        }
+
+        final Composition composition = new FlatJsonUnmarshaller().unmarshal(
+                flat.toString(), new OPTParser(operationaltemplate).parse());
+        final Bundle bundle = (Bundle) toFhir.compositionsToFhir(context, List.of(composition), webTemplate);
+
+        final DiagnosticReport report = bundle.getEntry().stream()
+                .map(Bundle.BundleEntryComponent::getResource)
+                .filter(DiagnosticReport.class::isInstance)
+                .map(DiagnosticReport.class::cast)
+                .findFirst().orElseThrow();
+        assertEquals(expected, report.getResult().stream()
+                .map(result -> ((Observation) result.getResource()).getCode().getCodingFirstRep().getCode())
+                .toList());
     }
 
     @Test

@@ -1053,6 +1053,32 @@ public class ToFhirMappingEngineTest {
     }
 
     /**
+     * https://github.com/openFHIR/openfhir/issues/198: occurrence ":1" is not a prefix of ":10" and ":11". Each slice
+     * holds the entries of its own occurrence and the context, which includes a sibling whose name starts with the
+     * recurring node's.
+     */
+    @Test
+    public void splitByHierarchy_twelveOccurrences_eachSliceContainsOnlyOwnEntries() {
+        final JsonObject flat = new JsonObject();
+        flat.addProperty("diagnose/context/start_time", "2022-02-03T04:05:06");
+        flat.addProperty("diagnose/diagnose_extra/comment", "context");
+        for (int i = 0; i < 12; i++) {
+            flat.addProperty("diagnose/diagnose:" + i + "/kodierte_diagnose|code", "code-" + i);
+        }
+
+        final List<JsonObject> slices = engine.splitByHierarchy(flat, "diagnose/diagnose[n]");
+
+        Assert.assertEquals(12, slices.size());
+        for (int i = 0; i < 12; i++) {
+            Assert.assertEquals("slice of occurrence " + i,
+                                java.util.Set.of("diagnose/context/start_time",
+                                                 "diagnose/diagnose_extra/comment",
+                                                 "diagnose/diagnose:" + i + "/kodierte_diagnose|code"),
+                                slices.get(i).keySet());
+        }
+    }
+
+    /**
      * splitKey with [n] recurring marker is handled the same as without — the marker is stripped
      * before building the regex.
      */

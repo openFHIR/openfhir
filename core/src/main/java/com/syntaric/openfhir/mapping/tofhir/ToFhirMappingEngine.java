@@ -37,7 +37,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.syntaric.openfhir.fc.FhirConnectConst.UNIDIRECTIONAL_TOFHIR;
 
@@ -601,8 +603,8 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
      *       {@code diagnose/diagnose:1}).</li>
      *   <li>For each prefix build a slice that contains:
      *       <ul>
-     *         <li>every entry whose key starts with that prefix, and</li>
-     *         <li>every "context" entry whose key does not start with <em>any</em> occurrence prefix
+     *         <li>every entry at or below that prefix, and</li>
+     *         <li>every "context" entry that is not at or below <em>any</em> occurrence prefix
      *             (e.g. {@code diagnose/context/start_time}).</li>
      *       </ul>
      *   </li>
@@ -630,41 +632,40 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
                 "");
         final String withRegex = openFhirStringUtils.addRegexPatternToSimplifiedFlatFormat(strippedKey);
 
-        // getAllEntriesThatMatch returns the matched substring from each key via matcher.group().
-        // That substring may be a false positive (e.g. "order" matching inside "order_identifier"),
-        // so we validate: a candidate is a real occurrence prefix only if at least one key in the
-        // flat JSON actually starts with candidate + "/" or "|" (i.e. the candidate is a full segment).
+        // the matched part of each key is the occurrence prefix; it always ends at a segment boundary
         final List<String> occurrencePrefixes = openFhirStringUtils
                 .getAllEntriesThatMatch(withRegex, flatJsonObject)
                 .stream()
                 .distinct()
-                .filter(candidate -> flatJsonObject.keySet().stream()
-                        .anyMatch(k -> k.startsWith(candidate + "/") || k.startsWith(candidate + "|") || k.equals(
-                                candidate)))
                 .toList();
 
         if (occurrencePrefixes.isEmpty()) {
             return List.of(new Occurrence(null, flatJsonObject));
         }
 
+        // the same for every occurrence, so found once: doing it per slice is cubic in the number of items
+        final Set<String> contextKeys = flatJsonObject.keySet().stream()
+                .filter(key -> occurrencePrefixes.stream()
+                        .noneMatch(occurrence -> OpenFhirStringUtils.isAtOrUnder(key, occurrence)))
+                .collect(Collectors.toSet());
+
         return occurrencePrefixes.stream()
-                .map(prefix -> new Occurrence(prefix, sliceForOccurrence(flatJsonObject, prefix, occurrencePrefixes)))
+                .map(prefix -> new Occurrence(prefix, sliceForOccurrence(flatJsonObject, prefix, contextKeys)))
                 .toList();
     }
 
     /**
      * Builds a {@link JsonObject} slice for one occurrence prefix.
-     * Includes entries belonging to {@code prefix} and context entries not under any occurrence.
+     * Includes entries belonging to {@code prefix} and the {@code contextKeys}, which are not under any occurrence.
      */
     private static JsonObject sliceForOccurrence(final JsonObject flatJsonObject,
                                                  final String prefix,
-                                                 final List<String> allPrefixes) {
+                                                 final Set<String> contextKeys) {
         final JsonObject slice = new JsonObject();
         for (final Entry<String, JsonElement> entry : flatJsonObject.entrySet()) {
             final String key = entry.getKey();
-            final boolean belongsToThisOccurrence = key.startsWith(prefix);
-            final boolean isContext = allPrefixes.stream().noneMatch(key::startsWith);
-            if (belongsToThisOccurrence || isContext) {
+            final boolean belongsToThisOccurrence = OpenFhirStringUtils.isAtOrUnder(key, prefix);
+            if (belongsToThisOccurrence || contextKeys.contains(key)) {
                 slice.add(key, entry.getValue());
             }
         }

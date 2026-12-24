@@ -2,6 +2,7 @@ package com.syntaric.openfhir.mapping.helpers.parser;
 
 import com.google.gson.JsonObject;
 import com.syntaric.openfhir.util.OpenFhirMapperUtils;
+import com.syntaric.openfhir.util.OpenFhirStringUtils;
 import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,7 +70,7 @@ public class FhirValueReaders {
 
     public boolean mappingExists(JsonObject valueHolder, String mappingPrefix) {
         for (String key : valueHolder.keySet()) {
-            if (key.startsWith(mappingPrefix)) return true;
+            if (OpenFhirStringUtils.isAtOrUnder(key, mappingPrefix)) return true;
         }
         return false;
     }

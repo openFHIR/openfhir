@@ -31,6 +31,7 @@ public class OpenFhirStringUtils {
     public static final String WHERE = "where";
     public static final String RECURRING_SYNTAX = "[n]";
     public static final String RECURRING_SYNTAX_ESCAPED = "\\[n]";
+    private static final String OCCURRENCE = RECURRING_SYNTAX_ESCAPED + "|:\\d+";
 
     /**
      * Adds regex pattern to the simplified flat path so that we can match all entries in a flat json
@@ -279,7 +280,37 @@ public class OpenFhirStringUtils {
     }
 
     /**
-     * Gets all entries from the flat path that match simplified openehr path with regex pattern
+     * Whether a flat key is the node {@code prefix} itself, one of its pipe attributes, or below it. The prefix is
+     * compared up to a segment boundary: {@code problem:1} holds {@code problem:1/status} and {@code problem:1|code},
+     * but neither {@code problem:10/status} nor {@code problem:1_extra}.
+     */
+    public static boolean isAtOrUnder(final String key, final String prefix) {
+        return key.startsWith(prefix) && (key.length() == prefix.length()
+                || key.charAt(prefix.length()) == '/' || key.charAt(prefix.length()) == '|');
+    }
+
+    /**
+     * As {@link #isAtOrUnder(String, String)}, for a path whose last segment has no occurrence index: every
+     * occurrence of the node counts, i.e. {@code problem} also holds {@code problem:10/status}.
+     */
+    public static boolean isAtOrUnderAnyOccurrence(final String key, final String path) {
+        return isAtOrUnder(key, path) || key.startsWith(path + ":");
+    }
+
+    /**
+     * Whether two flat paths, compared without occurrence indexes and "[n]" markers, are on different branches: neither
+     * node is the other one or above it.
+     */
+    public static boolean areOnDifferentBranches(final String path, final String otherPath) {
+        final String nodePath = path.replaceAll(OCCURRENCE, "");
+        final String otherNodePath = otherPath.replaceAll(OCCURRENCE, "");
+        return !isAtOrUnder(nodePath, otherNodePath) && !isAtOrUnder(otherNodePath, nodePath);
+    }
+
+    /**
+     * Gets all entries from the flat path that match simplified openehr path with regex pattern. The pattern has to
+     * match from the start of the key and end at a segment boundary: {@code a/status} is matched by neither
+     * {@code a/status_detail} nor {@code a/status2}.
      *
      * @param withRegex           simplified openehr path with regex pattern
      * @param compositionFlatPath composition in a flat path format
@@ -291,45 +322,29 @@ public class OpenFhirStringUtils {
         for (Map.Entry<String, JsonElement> flatEntry : compositionFlatPath.entrySet()) {
             final Matcher matcher = compiledPattern.matcher(flatEntry.getKey());
 
-            final List<String> matches = new ArrayList<>();
-
-            while (matcher.find() && !isNotSame(flatEntry.getKey(), matcher.group())) {
-                matches.add(matcher.group());
+            if (matcher.lookingAt() && isAtOrUnder(flatEntry.getKey(), matcher.group())) {
+                match.add(matcher.group());
             }
-            if (matches.isEmpty()) {
-                continue;
-            }
-            match.addAll(matches);
         }
         return match;
     }
 
     /**
-     * Will return all entries from compositionFlatPath where key starts with path. However all up until the pipe
-     * need to match
+     * Will return all entries from compositionFlatPath that are at or below path, both without their pipe attribute.
+     * A path without an occurrence index matches every occurrence of the node.
      */
     public List<String> getAllEntriesThatMatchIgnoringPipe(final String path, final JsonObject compositionFlatPath) {
+        final String node = path.split("\\|")[0];
+        // a pipe attribute joined to a node ("status/|code") ends at a boundary already: only what is below the node
+        final boolean onlyBelow = node.endsWith("/");
         final List<String> match = new ArrayList<>();
         for (final Map.Entry<String, JsonElement> flatEntry : compositionFlatPath.entrySet()) {
-//            if (flatEntry.getKey().split("\\|")[0].equals(path.split("\\|")[0])) {
-            if (flatEntry.getKey().split("\\|")[0].startsWith(path.split("\\|")[0])) {
+            final String key = flatEntry.getKey().split("\\|")[0];
+            if (onlyBelow ? key.startsWith(node) : isAtOrUnderAnyOccurrence(key, node)) {
                 match.add(flatEntry.getValue().getAsString());
             }
         }
         return match;
-    }
-
-
-    /**
-     * If the only difference is a digit, for example
-     * diagnose/diagnose:0/klinischer_status/klinischer_status2
-     * matching
-     * diagnose/diagnose:0/klinischer_status/klinischer_status
-     * then we need to make sure it's actually not a match
-     */
-    private boolean isNotSame(final String lookingFor, final String found) {
-        final String diff = lookingFor.replace(found, "");
-        return StringUtils.isNotBlank(diff) && Character.isDigit(diff.charAt(0));
     }
 
     public String extractWhereCondition(final String path) {
@@ -460,12 +475,10 @@ public class OpenFhirStringUtils {
      * <p>
      * The original and replacement strings are split by "/" and processed part by part. The following rules are
      * applied:
-     * - If a replacement part contains a numeric suffix in the format "part:number", the corresponding part from the
-     * replacement is used.
-     * - If a replacement part contains a suffix in the format "part[n]", the original structure of the part is
-     * retained.
-     * - If no special pattern is found, the replacement part is used, unless it's significantly different from the
-     * original part, in which case the original part is kept.
+     * - From the first parts that name different nodes (compared without index, "[n]" and pipe attribute) on, the
+     * original parts are kept: the paths are on different branches there.
+     * - If the replacement part contains "[n]", the original structure of the part is retained.
+     * - Otherwise the replacement part, with its index if it has one, is used.
      * - The method returns the new string with appropriate replacements and maintains the "/" as the separator.
      *
      * @param original    the original string to be processed (parts separated by "/")
@@ -480,28 +493,13 @@ public class OpenFhirStringUtils {
         StringBuilder result = new StringBuilder();
 
         // Iterate through the parts and replace the parts from the original with the replacement, when needed
+        boolean sameBranch = true;
         for (int i = 0; i < originalParts.length; i++) {
-            if (i < replacementParts.length && replacementParts[i].matches(".*:\\d+")) {
-                // If replacement part has a numeric suffix, use it
+            sameBranch = sameBranch && i < replacementParts.length
+                    && nodeName(originalParts[i]).equals(nodeName(replacementParts[i]));
+            if (sameBranch && !replacementParts[i].contains(RECURRING_SYNTAX)) {
                 result.append(replacementParts[i]);
-            } else if (i < replacementParts.length && replacementParts[i].matches(".*\\[\\d*]")) {
-                // If the replacement part has a [n] suffix, use the original structure
-                result.append(originalParts[i]);
-            } else if (i < replacementParts.length) {
-                // Use the original part
-                final String orig = originalParts[i].contains(RECURRING_SYNTAX) ? replaceLastIndexOf(originalParts[i],
-                        RECURRING_SYNTAX,
-                        "")
-                        : originalParts[i];
-                final String repl = replacementParts[i].contains(":") ? replacementParts[i].replace(":", "")
-                                                                        .replace(String.valueOf(getLastIndex(replacementParts[i])), "") : replacementParts[i];
-                if (!orig.startsWith(repl)) { // means it's a completely different one, need to take original
-                    result.append(originalParts[i]);
-                } else {
-                    result.append(replacementParts[i]);
-                }
             } else {
-                // If no matching replacement, use the original part
                 result.append(originalParts[i]);
             }
 
@@ -511,6 +509,11 @@ public class OpenFhirStringUtils {
             }
         }
         return result.toString();
+    }
+
+    /** The name of a flat path segment: without its occurrence index, "[n]" marker and pipe attribute. */
+    private static String nodeName(final String segment) {
+        return segment.replaceAll("\\|.*|" + OCCURRENCE, "");
     }
 
     public boolean childHasParentRecurring(final String child, final String parent) {
