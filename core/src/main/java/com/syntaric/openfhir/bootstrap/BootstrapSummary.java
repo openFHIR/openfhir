@@ -20,6 +20,7 @@ public class BootstrapSummary {
     private int created;
     private int updated;
     private int unchanged;
+    private int ignored;
     private int failed;
 
     @Builder.Default
@@ -31,6 +32,7 @@ public class BootstrapSummary {
             case CREATED -> created++;
             case UPDATED -> updated++;
             case UNCHANGED -> unchanged++;
+            case IGNORED -> ignored++;
             case FAILED -> failed++;
         }
     }

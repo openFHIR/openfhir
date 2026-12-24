@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `/openfhir/toaql`: the patient can be named by `subject` (`{"id": "...", "namespace": "..."}`, namespace optional)
   instead of `ehrId`. The AQLs are then scoped by `e/ehr_status/subject/external_ref/id/value = '<id>'` (and
   `AND e/ehr_status/subject/external_ref/namespace = '<namespace>'`) in place of the `e/ehr_id/value` condition
+- The bootstrap run's outcome vocabulary gained `IGNORED`, for a scan that skips a file which turns out not to
+  be engine state: it appears in the run's file list and is counted in the summary's own `ignored` counter,
+  separate from `failed`.
 
 ### Changed
 - Docker images get an `:X.Y` tag that follows the newest patch release of the line, and carry an SBOM and a

@@ -152,8 +152,9 @@ public class BootstrapService {
         runFolder(root, root, tenant, reqId, summary, seenPaths);
 
         logOrphans(tenant, seenPaths);
-        log.info("Bootstrap finished: {} created, {} updated, {} unchanged, {} failed",
-                 summary.getCreated(), summary.getUpdated(), summary.getUnchanged(), summary.getFailed());
+        log.info("Bootstrap finished: {} created, {} updated, {} unchanged, {} ignored, {} failed",
+                 summary.getCreated(), summary.getUpdated(), summary.getUnchanged(), summary.getIgnored(),
+                 summary.getFailed());
         return summary;
     }
 
@@ -473,6 +474,6 @@ public class BootstrapService {
     }
 
     enum Outcome {
-        CREATED, UPDATED, UNCHANGED, FAILED
+        CREATED, UPDATED, UNCHANGED, FAILED, IGNORED
     }
 }
