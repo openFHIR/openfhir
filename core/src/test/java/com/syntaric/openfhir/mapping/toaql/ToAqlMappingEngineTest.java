@@ -564,6 +564,24 @@ public class ToAqlMappingEngineTest {
         Assert.assertTrue(engine.fhirConditionPasses(new FhirQueryParam("status", "active", null), helper, "status"));
     }
 
+    /** A condition on {@code valueCodeableConcept} is one on {@code value}: the param has to meet it. */
+    @Test
+    public void fhirConditionPasses_conditionOnChoiceElementInJsonSpelling_isEvaluatedAgainstTheParam() {
+        final Condition condition = new Condition();
+        condition.setTargetRoot("Observation");
+        condition.setTargetAttributes(List.of("valueCodeableConcept.coding.code"));
+        condition.setOperator("one of");
+        condition.setCriterias(List.of("positive"));
+        final MappingHelper helper = helper("Observation", "value");
+        helper.setGeneratingResourceType("Observation");
+        helper.setFhirConditions(List.of(condition));
+
+        Assert.assertTrue(engine.fhirConditionPasses(new FhirQueryParam("value-concept", "positive", null), helper,
+                "value"));
+        Assert.assertFalse(engine.fhirConditionPasses(new FhirQueryParam("value-concept", "negative", null), helper,
+                "value"));
+    }
+
     /** {@code performerType} and {@code subscriberId} are elements of their own, no spelling of a choice element. */
     @Test
     public void findByFhirPath_elementNameEndingInATypeName_isNotMatched() {

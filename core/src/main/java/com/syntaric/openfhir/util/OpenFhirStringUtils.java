@@ -285,7 +285,8 @@ public class OpenFhirStringUtils {
      * but neither {@code problem:10/status} nor {@code problem:1_extra}.
      */
     public static boolean isAtOrUnder(final String key, final String prefix) {
-        return key.equals(prefix) || key.startsWith(prefix + "/") || key.startsWith(prefix + "|");
+        return key.startsWith(prefix) && (key.length() == prefix.length()
+                || key.charAt(prefix.length()) == '/' || key.charAt(prefix.length()) == '|');
     }
 
     /**

@@ -37,7 +37,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import static com.syntaric.openfhir.fc.FhirConnectConst.UNIDIRECTIONAL_TOFHIR;
 
@@ -641,25 +643,29 @@ public class ToFhirMappingEngine extends BidirectionalMappingEngine {
             return List.of(new Occurrence(null, flatJsonObject));
         }
 
+        // the same for every occurrence, so found once: doing it per slice is cubic in the number of items
+        final Set<String> contextKeys = flatJsonObject.keySet().stream()
+                .filter(key -> occurrencePrefixes.stream()
+                        .noneMatch(occurrence -> OpenFhirStringUtils.isAtOrUnder(key, occurrence)))
+                .collect(Collectors.toSet());
+
         return occurrencePrefixes.stream()
-                .map(prefix -> new Occurrence(prefix, sliceForOccurrence(flatJsonObject, prefix, occurrencePrefixes)))
+                .map(prefix -> new Occurrence(prefix, sliceForOccurrence(flatJsonObject, prefix, contextKeys)))
                 .toList();
     }
 
     /**
      * Builds a {@link JsonObject} slice for one occurrence prefix.
-     * Includes entries belonging to {@code prefix} and context entries not under any occurrence.
+     * Includes entries belonging to {@code prefix} and the {@code contextKeys}, which are not under any occurrence.
      */
     private static JsonObject sliceForOccurrence(final JsonObject flatJsonObject,
                                                  final String prefix,
-                                                 final List<String> allPrefixes) {
+                                                 final Set<String> contextKeys) {
         final JsonObject slice = new JsonObject();
         for (final Entry<String, JsonElement> entry : flatJsonObject.entrySet()) {
             final String key = entry.getKey();
             final boolean belongsToThisOccurrence = OpenFhirStringUtils.isAtOrUnder(key, prefix);
-            final boolean isContext = allPrefixes.stream()
-                    .noneMatch(occurrence -> OpenFhirStringUtils.isAtOrUnder(key, occurrence));
-            if (belongsToThisOccurrence || isContext) {
+            if (belongsToThisOccurrence || contextKeys.contains(key)) {
                 slice.add(key, entry.getValue());
             }
         }
