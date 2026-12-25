@@ -690,4 +690,20 @@ public class BootstrapServiceTest {
         verify(ok).runBootstrap(anyString());
         verify(ok).markStartupScanComplete();
     }
+
+    /** IGNORED is listed in the run's files and counted in its own counter, not in failed. */
+    @Test
+    public void ignoredOutcomeIsListedAndCountedAsIgnored() {
+        final BootstrapSummary summary = BootstrapSummary.builder().build();
+
+        summary.add(BootstrapFileResult.builder().path("foreign.json").outcome("IGNORED").build());
+
+        assertEquals(1, summary.getIgnored());
+        assertEquals(0, summary.getCreated());
+        assertEquals(0, summary.getUpdated());
+        assertEquals(0, summary.getUnchanged());
+        assertEquals(0, summary.getFailed());
+        assertEquals(1, summary.getFiles().size());
+        assertEquals("IGNORED", summary.getFiles().get(0).getOutcome());
+    }
 }

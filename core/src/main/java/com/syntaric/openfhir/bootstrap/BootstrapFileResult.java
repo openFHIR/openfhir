@@ -20,22 +20,22 @@ public class BootstrapFileResult {
     private String path;
 
     /**
-     * CREATED, UPDATED, UNCHANGED or FAILED.
+     * CREATED, UPDATED, UNCHANGED, FAILED or IGNORED.
      */
     private String outcome;
 
     /**
-     * MODEL, CONTEXT or OPT; null if the file failed before it could be classified.
+     * MODEL, CONTEXT or OPT; null on IGNORED and on a FAILED file that was never classified.
      */
     private String entityType;
 
     /**
-     * Engine-assigned id of the created/updated/unchanged entity; null on FAILED.
+     * Engine-assigned id of the created/updated/unchanged entity; null on FAILED and IGNORED.
      */
     private String entityId;
 
     /**
-     * Failure message; null unless the outcome is FAILED.
+     * Failure or skip reason; null unless the outcome is FAILED or IGNORED.
      */
     private String message;
 }
