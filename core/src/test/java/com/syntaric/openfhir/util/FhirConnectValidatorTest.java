@@ -82,6 +82,36 @@ class FhirConnectValidatorTest {
         Assert.assertEquals("Cyclic context reference: a.context -> b.context -> a.context", errors.get(0));
     }
 
+    /** A mapping's terminology names the server to translate through; the grammar class has had the key all along. */
+    @Test
+    void terminologyServer_isAccepted() throws IOException {
+        final FhirConnectModel model = modelWith("    terminology:\n"
+                + "      type: \"remote\"\n"
+                + "      server: \"my-terminology-server\"\n"
+                + "      conceptmap: \"http://example.org/fhir/ConceptMap/example\"\n");
+        Assert.assertEquals("my-terminology-server", model.getMappings().get(0).getTerminology().getServer());
+
+        Assert.assertEquals(List.of(), new FhirConnectValidator().validateAgainstModelSchema(model));
+    }
+
+    /** The terminology block stays closed: a key the engine does not know is still refused. */
+    @Test
+    void terminologyWithAnUnknownKey_isRejected() throws IOException {
+        final FhirConnectModel model = modelWith("    terminology:\n"
+                + "      type: \"remote\"\n"
+                + "      server: \"my-terminology-server\"\n");
+        final com.fasterxml.jackson.databind.node.ObjectNode asJson =
+                new ObjectMapper().valueToTree(model);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) asJson.get("mappings").get(0).get("terminology"))
+                .put("servr", "typo");
+
+        final List<String> errors = new FhirConnectValidator().validateAgainstSchema(asJson,
+                                                                                      "/model-mapping.schema.json");
+        // the one error is about the unknown key, and only about it
+        Assert.assertEquals(errors.toString(), 1, errors.size());
+        Assert.assertTrue(errors.get(0), errors.get(0).contains("[\"servr\"]"));
+    }
+
     private FhirConnectModel modelWith(final String slot) throws IOException {
         return OpenFhirTestUtility.getYaml().readValue(
                 "grammar: FHIRConnect/v1.0.0\n"

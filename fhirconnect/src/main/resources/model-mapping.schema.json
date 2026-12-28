@@ -341,6 +341,9 @@
             "type": {
               "type": "string"
             },
+            "server": {
+              "type": "string"
+            },
             "conceptmap": {
               "type": "string"
             },
