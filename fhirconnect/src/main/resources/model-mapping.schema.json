@@ -347,8 +347,29 @@
             "conceptmap": {
               "type": "string"
             },
+            "failurePolicy": {
+              "type": "string",
+              "enum": [
+                "fail",
+                "passthrough"
+              ]
+            },
             "mappings": {
               "type": "array"
+            }
+          },
+          "dependencies": {
+            "failurePolicy": {
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "enum": [
+                    "remote"
+                  ]
+                }
+              }
             }
           }
         },

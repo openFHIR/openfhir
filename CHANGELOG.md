@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The bootstrap run's outcome vocabulary gained `IGNORED`, for a scan that skips a file which turns out not to
   be engine state: it appears in the run's file list and is counted in the summary's own `ignored` counter,
   separate from `failed`.
+- FHIRConnect: a mapping's `terminology` block takes `failurePolicy`, `fail` or `passthrough`: what the mapping
+  asks for when the terminology server it names can't be asked (fail, or keep the code untranslated). In a
+  mapping's block the model schema refuses any other value, and the key when `type` is not `remote`; a model
+  mapper's own `terminology` block is not checked by the schema. The key is for a terminology translator that
+  asks a server; this engine's own translator does not, so here it changes nothing. The `terminology` block is
+  not part of the FHIRConnect spec yet (SevKohler/FHIRconnect-spec#80)
 
 ### Changed
 - Docker images get an `:X.Y` tag that follows the newest patch release of the line, and carry an SBOM and a

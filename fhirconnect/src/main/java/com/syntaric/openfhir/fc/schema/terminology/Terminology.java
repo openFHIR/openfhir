@@ -14,7 +14,8 @@ import lombok.Data;
         "type",
         "mappings",
         "server",
-        "conceptmap"
+        "conceptmap",
+        "failurePolicy"
 })
 @Data
 public class Terminology implements Serializable {
@@ -31,6 +32,13 @@ public class Terminology implements Serializable {
     @JsonProperty("mappings")
     private List<TerminologyMappings> mappings;
 
+    /**
+     * What the mapping does when the terminology server it names can't be asked: {@code fail} or
+     * {@code passthrough} (the code is kept untranslated). Without it, the server's own setting applies.
+     */
+    @JsonProperty("failurePolicy")
+    private String failurePolicy;
+
     public Terminology doCopy() {
         final Terminology terminology = new Terminology();
         terminology.setType(type);
@@ -38,6 +46,7 @@ public class Terminology implements Serializable {
                 TerminologyMappings::copy).collect(Collectors.toList()));
         terminology.setServer(server);
         terminology.setConceptmap(conceptmap);
+        terminology.setFailurePolicy(failurePolicy);
         return terminology;
     }
 }

@@ -3,6 +3,7 @@ package com.syntaric.openfhir.util;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.syntaric.openfhir.fc.schema.context.FhirConnectContext;
 import com.syntaric.openfhir.fc.schema.model.FhirConnectModel;
+import com.syntaric.openfhir.fc.schema.terminology.Terminology;
 import java.io.IOException;
 import java.util.List;
 import org.junit.Assert;
@@ -110,6 +111,73 @@ class FhirConnectValidatorTest {
         // the one error is about the unknown key, and only about it
         Assert.assertEquals(errors.toString(), 1, errors.size());
         Assert.assertTrue(errors.get(0), errors.get(0).contains("[\"servr\"]"));
+    }
+
+    /** A mapping can say what happens when its terminology server can't be asked. */
+    @Test
+    void terminologyFailurePolicy_isAccepted() throws IOException {
+        for (final String policy : List.of("fail", "passthrough")) {
+            final FhirConnectModel model = modelWith("    terminology:\n"
+                    + "      type: \"remote\"\n"
+                    + "      server: \"my-terminology-server\"\n"
+                    + "      conceptmap: \"http://example.org/fhir/ConceptMap/example\"\n"
+                    + "      failurePolicy: \"" + policy + "\"\n");
+            Assert.assertEquals(policy, model.getMappings().get(0).getTerminology().getFailurePolicy());
+
+            Assert.assertEquals(policy, List.of(), new FhirConnectValidator().validateAgainstModelSchema(model));
+        }
+    }
+
+    /** Only the two policies there are: a typo must not quietly mean "whatever the server says". */
+    @Test
+    void terminologyFailurePolicyThatDoesNotExist_isRejected() throws IOException {
+        final FhirConnectModel model = modelWith("    terminology:\n"
+                + "      type: \"remote\"\n"
+                + "      server: \"my-terminology-server\"\n"
+                + "      failurePolicy: \"ignore\"\n");
+
+        final List<String> errors = new FhirConnectValidator().validateAgainstModelSchema(model);
+
+        Assert.assertEquals(errors.toString(), 1, errors.size());
+        Assert.assertTrue(errors.get(0), errors.get(0).contains("ignore"));
+        Assert.assertTrue(errors.get(0), errors.get(0).contains("passthrough"));
+    }
+
+    /** The key is about a server that can't be asked, so it goes with the type that asks one. */
+    @Test
+    void terminologyFailurePolicyWithoutAServerToAsk_isRejected() throws IOException {
+        for (final String type : List.of("local", "inline")) {
+            final FhirConnectModel model = modelWith("    terminology:\n"
+                    + "      type: \"" + type + "\"\n"
+                    + "      failurePolicy: \"passthrough\"\n");
+
+            final List<String> errors = new FhirConnectValidator().validateAgainstModelSchema(model);
+
+            Assert.assertEquals(type + ": " + errors, 1, errors.size());
+            Assert.assertTrue(errors.get(0), errors.get(0).contains("remote"));
+        }
+        // and without a type at all
+        final List<String> errors = new FhirConnectValidator().validateAgainstModelSchema(
+                modelWith("    terminology:\n      failurePolicy: \"passthrough\"\n"));
+        Assert.assertEquals(errors.toString(), 1, errors.size());
+        Assert.assertTrue(errors.get(0), errors.get(0).contains("type"));
+    }
+
+    /** The engine works on copies of a mapping, so a key the copy drops never reaches the translation. */
+    @Test
+    void terminologyFailurePolicy_survivesTheCopyTheEngineWorksOn() throws IOException {
+        final FhirConnectModel model = modelWith("    terminology:\n"
+                + "      type: \"remote\"\n"
+                + "      server: \"my-terminology-server\"\n"
+                + "      conceptmap: \"http://example.org/fhir/ConceptMap/example\"\n"
+                + "      failurePolicy: \"passthrough\"\n");
+
+        final Terminology copy = model.getMappings().get(0).copy().getTerminology();
+
+        Assert.assertEquals("passthrough", copy.getFailurePolicy());
+        Assert.assertEquals("my-terminology-server", copy.getServer());
+        Assert.assertEquals("http://example.org/fhir/ConceptMap/example", copy.getConceptmap());
+        Assert.assertEquals("remote", copy.getType());
     }
 
     private FhirConnectModel modelWith(final String slot) throws IOException {
