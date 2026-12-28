@@ -116,6 +116,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Bundle.timestamp`, `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
+- a model mapper whose mapping-level `terminology` names a `server` is no longer refused on upload: the model
+  schema did not know the key (`object instance has properties which are not allowed by the schema: ["server"]`)
 - to FHIR: in a list of more than ten items, an item could take a later item's values (the 2nd those of the 11th to
   20th), and an `openehrCondition` that held for one item let those later items through as well (#198)
 - openEHR and FHIR elements whose name starts with another element's name are no longer taken for it:
