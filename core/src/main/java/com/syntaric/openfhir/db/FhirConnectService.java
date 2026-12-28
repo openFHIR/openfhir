@@ -66,8 +66,8 @@ public class FhirConnectService {
                             reqId, "Couldn't validate against the yaml schema");
 
             validateOrThrow(validator.validateFhirConnectModel(fhirConnectModel),
-                            "[{}] Error occurred trying to validate semantic correctness of the mapper.",
-                            reqId, "Error occurred trying to validate semantic correctness of the mapper,");
+                            "[{}] Error occurred trying to validate semantic correctness of the mapper. Nothing has been created. Errors: {}",
+                            reqId, "Error occurred trying to validate semantic correctness of the mapper");
 
             checkModelNameNotTaken(fhirConnectModel, id);
 

@@ -116,6 +116,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `Bundle.timestamp`, `Provenance` and `OperationOutcome` still change on every call
 
 ### Fixed
+- a file of the bootstrap directory that the validation refuses now has the reasons in the run's summary and
+  log, which only said which check had refused it. The engine log line for a model mapper refused by the semantic
+  check has them too
 - a model mapper whose mapping-level `terminology` names a `server` is no longer refused on upload: the model
   schema did not know the key (`object instance has properties which are not allowed by the schema: ["server"]`)
 - to FHIR: in a list of more than ten items, an item could take a later item's values (the 2nd those of the 11th to
