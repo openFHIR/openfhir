@@ -11,6 +11,7 @@ import com.syntaric.openfhir.fc.schema.model.FhirConnectModel;
 import com.syntaric.openfhir.manager.FhirConnectManager;
 import com.syntaric.openfhir.manager.OptManager;
 import com.syntaric.openfhir.producers.UserContextProducerInterface;
+import com.syntaric.openfhir.rest.RequestValidationException;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -266,14 +267,28 @@ public class BootstrapService {
                     .entityId(entityId)
                     .build();
         } catch (final Exception e) {
-            log.error("Bootstrap: FAILED    {} : {}", relativePath, e.getMessage(), e);
+            final String reason = reason(e);
+            log.error("Bootstrap: FAILED    {} : {}", relativePath, reason, e);
             return BootstrapFileResult.builder()
                     .path(relativePath)
                     .outcome(Outcome.FAILED.name())
                     .entityType(fileType.name())
-                    .message(e.getMessage())
+                    .message(reason)
                     .build();
         }
+    }
+
+    /**
+     * Why a file failed. A refusal by the validation carries its reasons in a list next to a message that only
+     * says which check refused, so both are given: the scan at startup has no caller to answer with the list.
+     */
+    private static String reason(final Exception e) {
+        if (e instanceof RequestValidationException refusal && !refusal.getMessages().isEmpty()
+                && !refusal.getMessages().equals(List.of(String.valueOf(e.getMessage())))) {
+            return String.valueOf(e.getMessage()).replaceFirst("[.,:;\\s]+$", "") + ": "
+                    + String.join("; ", refusal.getMessages());
+        }
+        return e.getMessage();
     }
 
     /**

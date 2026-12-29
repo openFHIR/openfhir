@@ -293,6 +293,48 @@ public class BootstrapServiceTest {
         assertNull(failure.getEntityId());
     }
 
+    /** The validation's reasons are in the exception's list, not in its message: the summary and the log need them. */
+    @Test
+    public void aFileTheValidationRefusesSaysWhatWasWrong() throws Exception {
+        writeFile("refused.yml", MODEL_YAML);
+        stubModelParsing();
+        when(fhirConnectManager.upsertModelMapper(any(), any(), anyString())).thenThrow(new RequestValidationException(
+                "Couldn't validate against the yaml schema", List.of("first reason", "second reason")));
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals(1, summary.getFailed());
+        assertEquals("Couldn't validate against the yaml schema: first reason; second reason",
+                     summary.getFiles().get(0).getMessage());
+    }
+
+    /** A message that is a sentence of its own loses its full stop before the reasons follow. */
+    @Test
+    public void aRefusalWhoseMessageIsASentenceIsJoinedToItsReasons() throws Exception {
+        writeFile("refused.yml", MODEL_YAML);
+        stubModelParsing();
+        when(fhirConnectManager.upsertModelMapper(any(), any(), anyString())).thenThrow(new RequestValidationException(
+                "Couldn't create the mapper. Invalid one.", List.of("A mapper with the name 'x' already exists.")));
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals("Couldn't create the mapper. Invalid one: A mapper with the name 'x' already exists.",
+                     summary.getFiles().get(0).getMessage());
+    }
+
+    /** Without a list the exception holds its own message as the only reason, which is said once. */
+    @Test
+    public void aRefusalWithoutReasonsOfItsOwnIsSaidOnce() throws Exception {
+        writeFile("refused.yml", MODEL_YAML);
+        stubModelParsing();
+        when(fhirConnectManager.upsertModelMapper(any(), any(), anyString()))
+                .thenThrow(new RequestValidationException("A model mapper with that name already exists.", null));
+
+        final BootstrapSummary summary = service.runBootstrap("req");
+
+        assertEquals("A model mapper with that name already exists.", summary.getFiles().get(0).getMessage());
+    }
+
     @Test
     public void concurrentRunIsRejected() throws Exception {
         writeFile("some.yaml", MODEL_YAML);
