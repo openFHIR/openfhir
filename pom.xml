@@ -127,12 +127,12 @@
         <!-- above what Archie, the openEHR SDK and json-schema-validator bring in -->
         <guava.version>33.8.0-jre</guava.version> <!-- 33.4.0-jre: CVE-2026-102554 -->
         <org-json.version>20261213</org-json.version> <!-- 20231013: CVE-2026-59171 -->
-        <rhino.version>1.7.15.1</rhino.version> <!-- 1.7.7.2: CVE-2025-66453 -->
+        <rhino.version>1.9.3</rhino.version> <!-- 1.7.7.2: CVE-2025-66453 -->
         <archie.version>3.13.0</archie.version>
         <hapi-fhir.version>8.12.0</hapi-fhir.version>
-        <jjwt.version>0.12.6</jjwt.version>
-        <ucum.version>1.0.10</ucum.version>
-        <ehrbase.version>2.19.0</ehrbase.version>
+        <jjwt.version>0.13.0</jjwt.version>
+        <ucum.version>1.0.12</ucum.version>
+        <ehrbase.version>2.37.0</ehrbase.version>
         <json-schema-validator.version>2.2.14</json-schema-validator.version>
         <junit.version>4.13.2</junit.version>
         <mongock.version>5.5.1</mongock.version>
@@ -263,7 +263,7 @@
             <dependency>
                 <groupId>org.apache.commons</groupId>
                 <artifactId>commons-compress</artifactId>
-                <version>1.27.1</version>
+                <version>1.28.0</version>
             </dependency>
             <dependency>
                 <groupId>ca.uhn.hapi.fhir</groupId>
